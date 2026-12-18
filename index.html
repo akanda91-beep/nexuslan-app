@@ -478,7 +478,7 @@ function formatSize(bytes) {
   const units = ['B', 'KB', 'MB', 'GB'];
   let v = bytes, i = 0;
   while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-  return `${v.toFixed(i === 0 ? 0 : 1)}${units[i]}`;
+  return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
 function formatTime(ts) {
   return new Date(ts || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -496,7 +496,13 @@ function addMessage(peerIp, entry) {
 function renderSelf() {
   document.getElementById('selfName').textContent = selfInfo.name;
   document.getElementById('selfSub').textContent = selfInfo.ip;
-  document.getElementById('selfIpPill').textContent = `IP: ${selfInfo.ip}`; }  function renderPeers() { const q = document.getElementById('searchInput').value.trim().toLowerCase(); const filtered = peers.filter((p) => !q \vert{}\vert{} p.name.toLowerCase().includes(q) \vert{}\vert{} p.ip.includes(q)); document.getElementById('onlineCount').textContent = `${peers.filter((p) => p.online).length} PC Online`;
+  document.getElementById('selfIpPill').textContent = `IP: ${selfInfo.ip}`;
+}
+
+function renderPeers() {
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const filtered = peers.filter((p) => !q || p.name.toLowerCase().includes(q) || p.ip.includes(q));
+  document.getElementById('onlineCount').textContent = `${peers.filter((p) => p.online).length} PC Online`;
 
   const list = document.getElementById('peerList');
   list.innerHTML = '';
@@ -508,4 +514,703 @@ function renderSelf() {
   } else {
     for (const p of filtered) {
       const row = document.createElement('div');
-      row.className = `peer-item ${p.ip === selectedIp ? 'active' : ''}`; row.onclick = () => selectPeer(p.ip); const av = document.createElement('div'); av.className = `avatar ${p
+      row.className = `peer-item ${p.ip === selectedIp ? 'active' : ''}`;
+      row.onclick = () => selectPeer(p.ip);
+      const av = document.createElement('div');
+      av.className = `avatar ${p.online ? '' : 'offline'}`;
+      av.textContent = initials(p.name);
+      const sd = document.createElement('span');
+      sd.className = 'status-dot';
+      av.appendChild(sd);
+      const info = document.createElement('div');
+      info.className = 'peer-info';
+      const nm = document.createElement('div');
+      nm.className = 'peer-name';
+      nm.textContent = p.name;
+      const sub = document.createElement('div');
+      sub.className = 'peer-sub';
+      sub.textContent = `${p.ip}${p.pingMs ? ` • ${p.pingMs}ms` : ''}${p.online ? '' : ' (offline)'}`;
+      info.appendChild(nm); info.appendChild(sub);
+      row.appendChild(av); row.appendChild(info);
+      if (unread[p.ip]) {
+        const b = document.createElement('div');
+        b.className = 'badge';
+        b.textContent = unread[p.ip];
+        row.appendChild(b);
+      }
+      list.appendChild(row);
+    }
+  }
+
+  const sel = document.getElementById('compactSelect');
+  sel.innerHTML = '';
+  if (!peers.length) {
+    const opt = document.createElement('option');
+    opt.value = ''; opt.textContent = 'No PCs online';
+    sel.appendChild(opt);
+  } else {
+    for (const p of peers) {
+      const opt = document.createElement('option');
+      opt.value = p.ip; opt.textContent = `${p.name} (${p.ip})`;
+      if (p.ip === selectedIp) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+}
+
+function selectPeer(ip) {
+  selectedIp = ip;
+  delete unread[ip];
+  const p = peers.find((x) => x.ip === ip);
+  document.getElementById('chatAvatar').textContent = p ? initials(p.name) : '--';
+  document.getElementById('chatName').textContent = p ? p.name : 'No PC selected';
+  document.getElementById('chatSub').textContent = p ? `${p.ip}${p.pingMs ? ` • Ping ${p.pingMs}ms` : ''} • Local LAN` : 'Waiting for LAN peers...';
+  renderPeers();
+  renderMessages();
+}
+
+function renderMessages() {
+  const box = document.getElementById('messages');
+  box.innerHTML = '';
+  if (!selectedIp) {
+    const e = document.createElement('div');
+    e.className = 'empty-chat';
+    e.innerHTML = '<h3>Welcome to NexusLAN</h3>Open NexusLAN on another PC on your Wi-Fi or Ethernet network. PCs appear automatically on the left — or click <b>+ IP</b>.';
+    box.appendChild(e);
+    return;
+  }
+  const arr = messagesByPeer[selectedIp] || [];
+  if (!arr.length) {
+    const e = document.createElement('div');
+    e.className = 'empty-chat';
+    e.textContent = 'No messages yet. Say hello, send a file, or start Screen Share.';
+    box.appendChild(e);
+    return;
+  }
+  for (const m of arr) {
+    const div = document.createElement('div');
+    div.className = `msg ${m.direction === 'out' ? 'out' : 'in'} ${m.type === 'broadcast' ? 'broadcast' : ''}`;
+    if (m.kind === 'file') {
+      const fc = fileCards[m.transferId] || m;
+      const card = document.createElement('div');
+      card.className = 'file-card';
+      const fn = document.createElement('div'); fn.className = 'file-name'; fn.textContent = fc.fileName;
+      const fs = document.createElement('div'); fs.className = 'file-size'; fs.textContent = `${fc.direction === 'out' ? 'Sending' : 'Incoming'} • ${formatSize(fc.size)}`;
+      card.appendChild(fn); card.appendChild(fs);
+      const pw = document.createElement('div'); pw.className = 'progress-wrap';
+      const pb = document.createElement('div'); pb.className = 'progress-bar'; pb.style.width = `${fc.progress || (fc.status === 'completed' ? 100 : 0)}%`;
+      pw.appendChild(pb); card.appendChild(pw);
+      const foot = document.createElement('div'); foot.className = 'file-foot';
+      const st = document.createElement('span');
+      st.textContent = `${(fc.status || 'waiting').toUpperCase()}${fc.speedBps && fc.status === 'transferring' ? ` (${formatSize(fc.speedBps)}/s)` : ''}`;
+      foot.appendChild(st);
+      const btns = document.createElement('div'); btns.style.display = 'flex'; btns.style.gap = '4px';
+      if (fc.status === 'offered' && fc.direction === 'in') {
+        const bA = document.createElement('button'); bA.className = 'btn btn-sm btn-primary'; bA.textContent = 'Accept';
+        bA.onclick = async () => {
+          const r = await api.acceptFile(m.transferId);
+          if (r.ok) { fc.savePath = r.savePath; fc.status = 'waiting'; renderMessages(); }
+          else if (r.error) toast(r.error);
+        };
+        const bR = document.createElement('button'); bR.className = 'btn btn-sm'; bR.textContent = 'Decline';
+        bR.onclick = async () => { await api.rejectFile(m.transferId); fc.status = 'rejected'; renderMessages(); };
+        btns.appendChild(bA); btns.appendChild(bR);
+      } else if (fc.status === 'transferring' || fc.status === 'waiting') {
+        const bC = document.createElement('button'); bC.className = 'btn btn-sm'; bC.textContent = 'Cancel';
+        bC.onclick = () => api.cancelFile(m.transferId);
+        btns.appendChild(bC);
+      } else if (fc.status === 'completed' && fc.savePath) {
+        const bS = document.createElement('button'); bS.className = 'btn btn-sm'; bS.textContent = 'Open Folder';
+        bS.onclick = () => api.showInFolder(fc.savePath);
+        btns.appendChild(bS);
+      }
+      foot.appendChild(btns); card.appendChild(foot); div.appendChild(card);
+    } else {
+      if (m.type === 'broadcast') {
+        const tag = document.createElement('div'); tag.className = 'msg-tag'; tag.textContent = 'LAN BROADCAST'; div.appendChild(tag);
+      }
+      const txt = document.createElement('div'); txt.textContent = m.text; div.appendChild(txt);
+    }
+    const meta = document.createElement('div'); meta.className = 'msg-meta'; meta.textContent = formatTime(m.ts);
+    div.appendChild(meta);
+    box.appendChild(div);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+
+function renderRadar() {
+  const r = document.getElementById('radarCanvas');
+  r.innerHTML = '';
+  const online = peers.filter((p) => p.online);
+  document.getElementById('radarSummary').textContent = `${online.length} PC(s) online on your LAN subnet`;
+  online.forEach((p, i) => {
+    const angle = (i / Math.max(1, online.length)) * Math.PI * 2 + 0.5;
+    const dist = 30 + (i % 3) * 18;
+    const dot = document.createElement('div');
+    dot.className = 'radar-node'; dot.title = `${p.name} (${p.ip})`;
+    dot.style.left = `${50 + Math.cos(angle) * dist}%`;
+    dot.style.top = `${50 + Math.sin(angle) * dist}%`;
+    r.appendChild(dot);
+  });
+}
+
+function openPrompt(title, label, defaultVal, placeholder, cb) {
+  document.getElementById('promptTitle').textContent = title;
+  document.getElementById('promptLabel').textContent = label;
+  const inp = document.getElementById('promptInput');
+  inp.value = defaultVal || ''; inp.placeholder = placeholder || '';
+  promptCallback = cb;
+  document.getElementById('promptModal').classList.add('show');
+  setTimeout(() => inp.focus(), 50);
+}
+
+// ---------- SCREEN SHARE + REMOTE CONTROL ----------
+function setRtcStatus(text, kind = '') {
+  const el = document.getElementById('rtcStatus');
+  el.style.display = text ? 'inline-block' : 'none';
+  el.textContent = text;
+  el.className = `status-pill ${kind}`;
+}
+
+function updateControlUI() {
+  const btn = document.getElementById('btnRemoteCtrl');
+  const stage = document.getElementById('screenStage');
+  const hint = document.getElementById('screenHint');
+  const btnExp = document.getElementById('btnExpandWin');
+  btnExp.style.display = isCompactWin && stage.classList.contains('show') ? 'inline-flex' : 'none';
+
+  if (screenRole === 'host') {
+    btn.style.display = 'inline-flex';
+    btn.disabled = false;
+    btn.className = `btn btn-sm ${hostControlAllowed ? 'btn-ok' : ''}`;
+    btn.textContent = hostControlAllowed ? 'Remote Control: ON' : 'Remote Control: OFF';
+    hint.innerHTML = hostControlAllowed
+      ? '<b>Remote Control is ON:</b> the viewer can move your mouse and type on your PC. Click <b>Remote Control: ON</b> or <b>Stop</b> to revoke immediately.'
+      : '<b>Remote Control is OFF (View Only).</b> Click <b>Remote Control: OFF</b> above to allow the viewer to control your mouse &amp; keyboard.';
+    stage.classList.remove('controlling');
+  } else if (screenRole === 'viewer') {
+    btn.style.display = 'inline-flex';
+    if (!hostControlAllowed) {
+      btn.disabled = true;
+      btn.className = 'btn btn-sm';
+      btn.textContent = 'Control: Host OFF';
+      stage.classList.remove('controlling');
+      hint.innerHTML = 'View-only mode. Ask the sharer to click <b>Remote Control: OFF &rarr; ON</b> on their screen to enable mouse &amp; keyboard control.';
+    } else {
+      btn.disabled = false;
+      const active = viewerControlActive && !drawEnabled;
+      btn.className = `btn btn-sm ${active ? 'btn-ok' : ''}`;
+      btn.textContent = active ? 'Control: ON' : 'Control: Paused';
+      stage.classList.toggle('controlling', active);
+      hint.innerHTML = active
+        ? '<b>Remote Control ACTIVE:</b> click inside the video to control mouse &amp; keyboard (right-click &amp; scroll supported).'
+        : 'Control paused locally (or Annotate mode is active). Click <b>Control: Paused</b> to resume.';
+    }
+  } else {
+    btn.style.display = 'none';
+    stage.classList.remove('controlling');
+  }
+}
+
+function sendControlMsg(obj) {
+  if (controlChannel && controlChannel.readyState === 'open') {
+    controlChannel.send(JSON.stringify(obj));
+  }
+}
+
+function wireDataChannel(ch) {
+  controlChannel = ch;
+  ch.onopen = () => {
+    if (screenRole === 'host') {
+      sendControlMsg({ type: 'ctrl-state', allowed: hostControlAllowed });
+    }
+  };
+  ch.onmessage = (e) => {
+    let msg;
+    try { msg = JSON.parse(e.data); } catch { return; }
+    if (msg.type === 'ctrl-state' && screenRole === 'viewer') {
+      hostControlAllowed = !!msg.allowed;
+      updateControlUI();
+      toast(hostControlAllowed ? 'Host enabled Remote Mouse & Keyboard Control!' : 'Host disabled Remote Control.');
+    } else if (msg.type === 'input' && screenRole === 'host' && hostControlAllowed) {
+      api.injectRemoteInput(msg.cmd);
+    } else if (msg.type === 'annot') {
+      drawSegment(msg.x1, msg.y1, msg.x2, msg.y2, msg.color);
+    } else if (msg.type === 'annot-clear') {
+      clearCanvas();
+    }
+  };
+}
+
+function resetScreenModal() {
+  api.setRemoteControlEnabled(false);
+  hostControlAllowed = false;
+  viewerControlActive = true;
+  pendingRemoteIce = [];
+  if (controlChannel) { try { controlChannel.close(); } catch {} controlChannel = null; }
+  if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+  if (rtcPc) { try { rtcPc.close(); } catch {} rtcPc = null; }
+  const v = document.getElementById('screenVideo');
+  v.srcObject = null;
+  document.getElementById('screenStage').classList.remove('show', 'controlling', 'annotating');
+  document.getElementById('sourcePicker').style.display = 'none';
+  document.getElementById('btnStopScreen').style.display = 'none';
+  document.getElementById('btnToggleDraw').style.display = 'none';
+  document.getElementById('btnClearDraw').style.display = 'none';
+  document.getElementById('btnRemoteCtrl').style.display = 'none';
+  document.getElementById('btnExpandWin').style.display = 'none';
+  setRtcStatus('');
+  drawEnabled = false;
+  document.getElementById('btnToggleDraw').textContent = 'Annotate: Off';
+  clearCanvas();
+  screenRole = null;
+}
+
+function stopScreenShare(notifyPeer = true) {
+  if (notifyPeer && screenPeerIp) {
+    api.sendSignal({ toIp: screenPeerIp, kind: 'rtc-stop', data: {} });
+  }
+  resetScreenModal();
+  screenPeerIp = null;
+  document.getElementById('screenModal').classList.remove('show');
+}
+
+function createPeerConnection(peerIp) {
+  const pc = new RTCPeerConnection({ iceServers: [] });
+  pc.onicecandidate = (e) => {
+    if (e.candidate) {
+      api.sendSignal({ toIp: peerIp, kind: 'rtc-ice', data: e.candidate.toJSON ? e.candidate.toJSON() : e.candidate });
+    }
+  };
+  pc.ontrack = (e) => {
+    const v = document.getElementById('screenVideo');
+    v.srcObject = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
+    v.onloadedmetadata = () => v.play().catch(() => {});
+    v.play().catch(() => {});
+    document.getElementById('sourcePicker').style.display = 'none';
+    document.getElementById('screenStage').classList.add('show');
+    document.getElementById('btnStopScreen').style.display = 'inline-flex';
+    document.getElementById('btnToggleDraw').style.display = 'inline-flex';
+    document.getElementById('btnClearDraw').style.display = 'inline-flex';
+    updateControlUI();
+    resizeCanvas();
+  };
+  pc.oniceconnectionstatechange = () => {
+    const st = pc.iceConnectionState;
+    if (st === 'connected' || st === 'completed') setRtcStatus('Live', 'live');
+    else if (st === 'checking') setRtcStatus('Connecting...');
+    else if (st === 'failed') {
+      setRtcStatus('Blocked — Check Windows Firewall', 'err');
+      toast('Video blocked by firewall. Allow NexusLAN on Private networks on both PCs.');
+    } else if (st === 'disconnected') setRtcStatus('Reconnecting...', 'err');
+  };
+  pc.ondatachannel = (e) => wireDataChannel(e.channel);
+  return pc;
+}
+
+async function flushPendingIce() {
+  if (!rtcPc || !rtcPc.remoteDescription) return;
+  while (pendingRemoteIce.length) {
+    const cand = pendingRemoteIce.shift();
+    try { await rtcPc.addIceCandidate(new RTCIceCandidate(cand)); } catch {}
+  }
+}
+
+async function openSharePicker() {
+  if (!selectedIp) return toast('Select an online PC first.');
+  resetScreenModal();
+  document.getElementById('screenModalTitle').textContent = 'Share Your Screen over LAN';
+  document.getElementById('sourcePicker').style.display = 'block';
+  const grid = document.getElementById('sourceGrid');
+  grid.innerHTML = 'Loading screens...';
+  document.getElementById('screenModal').classList.add('show');
+
+  const sources = await api.getScreenSources();
+  grid.innerHTML = '';
+  for (const s of sources) {
+    const card = document.createElement('div');
+    card.className = 'source-card';
+    const img = document.createElement('img'); img.src = s.thumbnail;
+    const nm = document.createElement('div'); nm.textContent = s.name;
+    card.appendChild(img); card.appendChild(nm);
+    card.onclick = () => startSharingSource(s.id, selectedIp);
+    grid.appendChild(card);
+  }
+}
+
+async function startSharingSource(sourceId, targetIp) {
+  try {
+    await api.setScreenSource(sourceId);
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 24, max: 30 } },
+      audio: false
+    });
+    screenRole = 'host';
+    screenPeerIp = targetIp;
+    localStream = stream;
+    hostControlAllowed = false;
+    await api.setRemoteControlEnabled(false);
+
+    stream.getTracks().forEach((t) => { t.onended = () => stopScreenShare(true); });
+
+    const v = document.getElementById('screenVideo');
+    v.srcObject = stream;
+    v.onloadedmetadata = () => v.play().catch(() => {});
+    v.play().catch(() => {});
+    document.getElementById('sourcePicker').style.display = 'none';
+    document.getElementById('screenStage').classList.add('show');
+    document.getElementById('btnStopScreen').style.display = 'inline-flex';
+    document.getElementById('btnToggleDraw').style.display = 'inline-flex';
+    document.getElementById('btnClearDraw').style.display = 'inline-flex';
+    document.getElementById('screenModalTitle').textContent = 'Sharing Your Screen';
+    setRtcStatus('Waiting for viewer to accept...');
+    updateControlUI();
+    resizeCanvas();
+
+    const r = await api.sendSignal({ toIp: targetIp, kind: 'screen-invite', data: {} });
+    if (!r.ok) {
+      toast(`Could not reach peer: ${r.error}`);
+      stopScreenShare(false);
+    }
+  } catch (err) {
+    toast(`Screen share error: ${err.message}`);
+    resetScreenModal();
+  }
+}
+
+async function beginWebRtcOfferToViewer(viewerIp) {
+  if (!localStream || screenRole !== 'host') return;
+  if (rtcPc) { try { rtcPc.close(); } catch {} }
+  pendingRemoteIce = [];
+  rtcPc = createPeerConnection(viewerIp);
+  wireDataChannel(rtcPc.createDataChannel('control'));
+  localStream.getTracks().forEach((t) => rtcPc.addTrack(t, localStream));
+  setRtcStatus('Connecting...');
+  const offer = await rtcPc.createOffer();
+  await rtcPc.setLocalDescription(offer);
+  await api.sendSignal({ toIp: viewerIp, kind: 'rtc-offer', data: { type: offer.type, sdp: offer.sdp } });
+}
+
+function getVideoCoords(clientX, clientY) {
+  const v = document.getElementById('screenVideo');
+  const rect = v.getBoundingClientRect();
+  if (!v.videoWidth || !v.videoHeight || !rect.width || !rect.height) return null;
+  const boxRatio = rect.width / rect.height;
+  const vidRatio = v.videoWidth / v.videoHeight;
+  let rw = rect.width, rh = rect.height, ox = 0, oy = 0;
+  if (vidRatio > boxRatio) { rh = rect.width / vidRatio; oy = (rect.height - rh) / 2; }
+  else { rw = rect.height * vidRatio; ox = (rect.width - rw) / 2; }
+  const x = (clientX - rect.left - ox) / rw;
+  const y = (clientY - rect.top - oy) / rh;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+  return { x, y };
+}
+
+function isControllingNow() {
+  return screenRole === 'viewer' && hostControlAllowed && viewerControlActive && !drawEnabled;
+}
+
+const stageEl = document.getElementById('screenStage');
+stageEl.addEventListener('pointermove', (e) => {
+  if (!isControllingNow()) return;
+  const now = performance.now();
+  if (now - lastMoveSent < 28) return;
+  lastMoveSent = now;
+  const pt = getVideoCoords(e.clientX, e.clientY);
+  if (pt) sendControlMsg({ type: 'input', cmd: { t: 'move', x: pt.x, y: pt.y } });
+});
+stageEl.addEventListener('pointerdown', (e) => {
+  if (!isControllingNow()) return;
+  stageEl.focus();
+  const pt = getVideoCoords(e.clientX, e.clientY);
+  if (pt) sendControlMsg({ type: 'input', cmd: { t: 'down', b: e.button, x: pt.x, y: pt.y } });
+});
+stageEl.addEventListener('pointerup', (e) => {
+  if (!isControllingNow()) return;
+  const pt = getVideoCoords(e.clientX, e.clientY);
+  if (pt) sendControlMsg({ type: 'input', cmd: { t: 'up', b: e.button, x: pt.x, y: pt.y } });
+});
+stageEl.addEventListener('contextmenu', (e) => {
+  if (isControllingNow()) e.preventDefault();
+});
+stageEl.addEventListener('wheel', (e) => {
+  if (!isControllingNow()) return;
+  e.preventDefault();
+  sendControlMsg({ type: 'input', cmd: { t: 'wheel', d: e.deltaY > 0 ? -120 : 120 } });
+}, { passive: false });
+stageEl.addEventListener('keydown', (e) => {
+  if (!isControllingNow()) return;
+  e.preventDefault();
+  if (e.keyCode) sendControlMsg({ type: 'input', cmd: { t: 'kd', vk: e.keyCode } });
+});
+stageEl.addEventListener('keyup', (e) => {
+  if (!isControllingNow()) return;
+  e.preventDefault();
+  if (e.keyCode) sendControlMsg({ type: 'input', cmd: { t: 'ku', vk: e.keyCode } });
+});
+
+// Annotation Canvas
+const canvas = document.getElementById('annotCanvas');
+const ctx = canvas.getContext('2d');
+function resizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = Math.max(1, rect.width);
+  canvas.height = Math.max(1, rect.height);
+}
+function clearCanvas() { ctx.clearRect(0, 0, canvas.width, canvas.height); }
+function drawSegment(x1, y1, x2, y2, color) {
+  ctx.strokeStyle = color || '#ef4444'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x1 * canvas.width, y1 * canvas.height); ctx.lineTo(x2 * canvas.width, y2 * canvas.height); ctx.stroke();
+}
+canvas.addEventListener('pointerdown', (e) => {
+  if (!drawEnabled) return;
+  drawing = true;
+  const r = canvas.getBoundingClientRect();
+  lastPt = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!drawing || !lastPt) return;
+  const r = canvas.getBoundingClientRect();
+  const pt = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+  drawSegment(lastPt.x, lastPt.y, pt.x, pt.y, '#ef4444');
+  if (controlChannel && controlChannel.readyState === 'open') {
+    sendControlMsg({ type: 'annot', x1: lastPt.x, y1: lastPt.y, x2: pt.x, y2: pt.y, color: '#ef4444' });
+  } else if (screenPeerIp) {
+    api.sendSignal({ toIp: screenPeerIp, kind: 'annot', data: { x1: lastPt.x, y1: lastPt.y, x2: pt.x, y2: pt.y, color: '#ef4444' } });
+  }
+  lastPt = pt;
+});
+window.addEventListener('pointerup', () => { drawing = false; lastPt = null; });
+window.addEventListener('resize', resizeCanvas);
+
+// ---------- EVENT WIRING ----------
+document.getElementById('btnMin').onclick = () => api.winMinimize();
+document.getElementById('btnCompact').onclick = () => api.winToggleCompact();
+document.getElementById('btnPin').onclick = () => api.winTogglePin();
+document.getElementById('btnClose').onclick = () => api.winClose();
+document.getElementById('btnQuit').onclick = () => api.winQuit();
+document.getElementById('titlebar').ondblclick = (e) => { if (!e.target.closest('.win-controls')) api.winToggleMaximize(); };
+
+document.getElementById('compactSelect').onchange = (e) => { if (e.target.value) selectPeer(e.target.value); };
+document.getElementById('searchInput').oninput = renderPeers;
+
+document.getElementById('btnRename').onclick = () => {
+  openPrompt('Set Display Name', 'Name shown to other PCs on your LAN:', selfInfo.name, 'e.g. Office-PC', async (val) => {
+    if (!val.trim()) return;
+    selfInfo = await api.setDisplayName(val.trim());
+    renderSelf();
+  });
+};
+document.getElementById('btnAddIp').onclick = () => {
+  openPrompt('Add Peer by IP', 'Connect directly if your router blocks discovery:', '', 'e.g. 192.168.1.25', async (val) => {
+    const r = await api.addPeerByIp(val.trim());
+    if (r.ok) { toast(`Connected to ${r.ip}`); selectPeer(r.ip); }
+    else toast(r.error || 'Could not reach peer');
+  });
+};
+document.getElementById('btnBroadcast').onclick = () => {
+  openPrompt('LAN-Wide Broadcast', 'Send an announcement to all online PCs:', '', 'Type broadcast message...', async (val) => {
+    if (!val.trim()) return;
+    const r = await api.sendBroadcast(val.trim());
+    toast(`Broadcast sent to ${r.delivered}/${r.total} online PC(s)`);
+    for (const p of peers.filter((x) => x.online)) addMessage(p.ip, { ...r.message, direction: 'out' });
+  });
+};
+document.getElementById('btnRadar').onclick = () => { renderRadar(); document.getElementById('radarModal').classList.add('show'); api.refreshDiscovery(); };
+document.getElementById('btnRescan').onclick = () => { api.refreshDiscovery(); toast('Rescanning local subnet...'); };
+
+document.getElementById('promptConfirm').onclick = () => {
+  const val = document.getElementById('promptInput').value;
+  document.getElementById('promptModal').classList.remove('show');
+  if (promptCallback) promptCallback(val);
+  promptCallback = null;
+};
+document.getElementById('promptInput').onkeydown = (e) => { if (e.key === 'Enter') document.getElementById('promptConfirm').click(); };
+document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => document.getElementById(b.dataset.close).classList.remove('show'); });
+
+document.getElementById('btnScreen').onclick = openSharePicker;
+document.getElementById('btnStopScreen').onclick = () => stopScreenShare(true);
+document.getElementById('btnCloseScreen').onclick = () => stopScreenShare(true);
+document.getElementById('btnExpandWin').onclick = () => api.winToggleCompact();
+
+document.getElementById('btnRemoteCtrl').onclick = async () => {
+  if (screenRole === 'host') {
+    hostControlAllowed = await api.setRemoteControlEnabled(!hostControlAllowed);
+    sendControlMsg({ type: 'ctrl-state', allowed: hostControlAllowed });
+    if (screenPeerIp) api.sendSignal({ toIp: screenPeerIp, kind: 'ctrl-state', data: { allowed: hostControlAllowed } });
+    updateControlUI();
+  } else if (screenRole === 'viewer' && hostControlAllowed) {
+    viewerControlActive = !viewerControlActive;
+    if (viewerControlActive && drawEnabled) {
+      drawEnabled = false;
+      document.getElementById('btnToggleDraw').textContent = 'Annotate: Off';
+      stageEl.classList.remove('annotating');
+    }
+    updateControlUI();
+  }
+};
+
+document.getElementById('btnToggleDraw').onclick = () => {
+  drawEnabled = !drawEnabled;
+  document.getElementById('btnToggleDraw').textContent = `Annotate: ${drawEnabled ? 'On' : 'Off'}`;
+  stageEl.classList.toggle('annotating', drawEnabled);
+  updateControlUI();
+};
+document.getElementById('btnClearDraw').onclick = () => {
+  clearCanvas();
+  sendControlMsg({ type: 'annot-clear' });
+  if (screenPeerIp) api.sendSignal({ toIp: screenPeerIp, kind: 'annot-clear', data: {} });
+};
+
+document.getElementById('btnAcceptScreen').onclick = async () => {
+  if (!pendingInvite) return;
+  const { fromIp, fromName } = pendingInvite;
+  pendingInvite = null;
+  document.getElementById('screenBanner').classList.remove('show');
+  resetScreenModal();
+  screenRole = 'viewer';
+  screenPeerIp = fromIp;
+  hostControlAllowed = false;
+  viewerControlActive = true;
+  document.getElementById('screenModalTitle').textContent = `Viewing ${fromName}'s Screen`;
+  document.getElementById('screenStage').classList.add('show');
+  document.getElementById('btnStopScreen').style.display = 'inline-flex';
+  document.getElementById('btnToggleDraw').style.display = 'inline-flex';
+  document.getElementById('btnClearDraw').style.display = 'inline-flex';
+  document.getElementById('screenModal').classList.add('show');
+  setRtcStatus('Connecting...');
+  updateControlUI();
+  resizeCanvas();
+
+  await api.sendSignal({ toIp: fromIp, kind: 'screen-ready', data: {} });
+};
+document.getElementById('btnDeclineScreen').onclick = () => {
+  if (pendingInvite) api.sendSignal({ toIp: pendingInvite.fromIp, kind: 'rtc-stop', data: {} });
+  pendingInvite = null;
+  document.getElementById('screenBanner').classList.remove('show');
+};
+
+document.getElementById('btnFile').onclick = async () => {
+  if (!selectedIp) return toast('Select an online PC first.');
+  const r = await api.pickAndSendFile(selectedIp);
+  if (r.canceled) return;
+  if (!r.ok) return toast(r.error || 'Could not send file');
+  const card = { kind: 'file', transferId: r.transferId, fileName: r.fileName, size: r.size, direction: 'out', status: 'waiting', progress: 0, ts: Date.now() };
+  fileCards[r.transferId] = card;
+  addMessage(selectedIp, card);
+};
+
+async function sendCurrentMessage() {
+  if (!selectedIp) return toast('Select an online PC first.');
+  const inp = document.getElementById('msgInput');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  const r = await api.sendMessage({ toIp: selectedIp, text });
+  if (r.ok) addMessage(selectedIp, r.message);
+  else { toast(`Send failed: ${r.error}`); inp.value = text; }
+}
+document.getElementById('btnSend').onclick = sendCurrentMessage;
+document.getElementById('msgInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendCurrentMessage(); } };
+
+const emojiPop = document.getElementById('emojiPop');
+EMOJIS.forEach((em) => {
+  const b = document.createElement('button'); b.className = 'emoji-btn'; b.textContent = em;
+  b.onclick = () => { document.getElementById('msgInput').value += em; document.getElementById('msgInput').focus(); emojiPop.classList.remove('show'); };
+  emojiPop.appendChild(b);
+});
+document.getElementById('btnEmoji').onclick = (e) => { e.stopPropagation(); emojiPop.classList.toggle('show'); };
+document.addEventListener('click', () => emojiPop.classList.remove('show'));
+
+// ---------- IPC SUBSCRIPTIONS ----------
+api.on('win:state', (st) => {
+  isCompactWin = !!st.compact;
+  document.body.classList.toggle('compact', isCompactWin);
+  document.getElementById('btnPin').classList.toggle('active', !!st.pinned);
+  document.getElementById('btnCompact').classList.toggle('active', isCompactWin);
+  updateControlUI();
+  setTimeout(resizeCanvas, 60);
+});
+
+api.on('peers:update', (list) => {
+  peers = list;
+  if (!selectedIp && peers.length) selectPeer(peers[0].ip);
+  else if (selectedIp) {
+    const cur = peers.find((p) => p.ip === selectedIp);
+    if (cur) {
+      document.getElementById('chatName').textContent = cur.name;
+      document.getElementById('chatSub').textContent = `${cur.ip}${cur.pingMs ? ` • Ping ${cur.pingMs}ms` : ''}${cur.online ? ' • Local LAN' : ' • Offline'}`;
+    }
+  }
+  renderPeers();
+  if (document.getElementById('radarModal').classList.contains('show')) renderRadar();
+});
+
+api.on('chat:message', (msg) => addMessage(msg.fromIp, msg));
+
+api.on('file:offer', (offer) => {
+  const card = { kind: 'file', transferId: offer.transferId, fileName: offer.fileName, size: offer.size, direction: 'in', status: 'offered', progress: 0, ts: offer.ts };
+  fileCards[offer.transferId] = card;
+  addMessage(offer.fromIp, card);
+});
+api.on('file:progress', ({ transferId, sent, total, speedBps }) => {
+  const fc = fileCards[transferId]; if (!fc) return;
+  fc.status = 'transferring'; fc.progress = total ? Math.min(100, Math.round((sent / total) * 100)) : 100; fc.speedBps = speedBps;
+  renderMessages();
+});
+api.on('file:status', ({ transferId, status, savePath, error }) => {
+  const fc = fileCards[transferId]; if (!fc) return;
+  fc.status = status; if (savePath) fc.savePath = savePath; if (status === 'completed') fc.progress = 100;
+  if (error) toast(`File transfer error: ${error}`);
+  renderMessages();
+});
+
+api.on('rtc:signal', async ({ fromIp, fromName, kind, data }) => {
+  if (kind === 'screen-invite') {
+    pendingInvite = { fromIp, fromName };
+    document.getElementById('screenBannerText').textContent = `${fromName} (${fromIp}) wants to share their screen`;
+    document.getElementById('screenBanner').classList.add('show');
+  } else if (kind === 'screen-ready' && screenRole === 'host' && screenPeerIp === fromIp) {
+    await beginWebRtcOfferToViewer(fromIp);
+  } else if (kind === 'rtc-offer' && screenRole === 'viewer') {
+    if (rtcPc) { try { rtcPc.close(); } catch {} }
+    rtcPc = createPeerConnection(fromIp);
+    await rtcPc.setRemoteDescription(new RTCSessionDescription(data));
+    await flushPendingIce();
+    const answer = await rtcPc.createAnswer();
+    await rtcPc.setLocalDescription(answer);
+    await api.sendSignal({ toIp: fromIp, kind: 'rtc-answer', data: { type: answer.type, sdp: answer.sdp } });
+  } else if (kind === 'rtc-answer' && rtcPc) {
+    await rtcPc.setRemoteDescription(new RTCSessionDescription(data));
+    await flushPendingIce();
+  } else if (kind === 'rtc-ice') {
+    if (rtcPc && rtcPc.remoteDescription) {
+      try { await rtcPc.addIceCandidate(new RTCIceCandidate(data)); } catch {}
+    } else {
+      pendingRemoteIce.push(data);
+    }
+  } else if (kind === 'ctrl-state' && screenRole === 'viewer') {
+    hostControlAllowed = !!(data && data.allowed);
+    updateControlUI();
+  } else if (kind === 'rtc-stop') {
+    pendingInvite = null;
+    document.getElementById('screenBanner').classList.remove('show');
+    stopScreenShare(false);
+    toast('Screen share ended.');
+  } else if (kind === 'annot') {
+    drawSegment(data.x1, data.y1, data.x2, data.y2, data.color);
+  } else if (kind === 'annot-clear') {
+    clearCanvas();
+  }
+});
+
+(async () => {
+  selfInfo = await api.getSelfInfo();
+  renderSelf();
+  peers = await api.getPeers();
+  renderPeers();
+  renderMessages();
+})();
+</script>
+</body>
+</html>
