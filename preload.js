@@ -37,6 +37,9 @@ contextBridge.exposeInMainWorld('nexusAPI', {
   getScreenSources: () => ipcRenderer.invoke('screen:get-sources'),
   setScreenSource: (sourceId) => ipcRenderer.invoke('screen:set-source', sourceId),
 
+  setRemoteControlEnabled: (enabled) => ipcRenderer.invoke('remote:set-enabled', !!enabled),
+  injectRemoteInput: (cmd) => ipcRenderer.send('remote:input', cmd),
+
   on: (channel, handler) => {
     if (!ALLOWED_EVENTS.includes(channel)) return;
     ipcRenderer.on(channel, (_event, data) => handler(data));
