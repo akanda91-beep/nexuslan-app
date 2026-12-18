@@ -21,7 +21,7 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const { spawn } = require('child_process');
 
-// Crucial for LAN WebRTC: send real LAN IPv4 addresses instead of .local mDNS aliases
+// Required for LAN WebRTC so real local IPv4 addresses are exchanged instead of .local mDNS aliases
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 
 const UDP_PORT = 41234;
@@ -37,7 +37,7 @@ let isPinned = false;
 let prevBounds = null;
 let pendingScreenSourceId = null;
 
-// Remote Mouse & Keyboard Control state (OFF by default for safety)
+// Remote Mouse & Keyboard Control state (OFF by default)
 let remoteControlEnabled = false;
 let inputHelper = null;
 
@@ -66,7 +66,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 
-// ---------- WINDOWS REMOTE INPUT HELPER (Zero npm dependencies) ----------
+// ---------- WINDOWS REMOTE MOUSE & KEYBOARD HELPER ----------
 function startInputHelper() {
   if (inputHelper || process.platform !== 'win32') return;
   const psScript = `
@@ -143,6 +143,7 @@ function dispatchRemoteInput(cmd) {
   }
 }
 
+// ---------- CONFIG & NETWORK HELPERS ----------
 function getConfigPath() {
   return path.join(app.getPath('userData'), 'nexuslan-config.json');
 }
@@ -190,7 +191,7 @@ function getLocalInterfaces() {
   const list = [];
   for (const name of Object.keys(nets)) {
     for (const ni of nets[name] || []) {
-      if (ni.family === 'IPv4' && !ni.internal) {
+      if (ni.family === 'IPv4' && !ni.internal && !ni.address.startsWith('169.254.')) {
         list.push({
           name,
           address: ni.address,
@@ -200,6 +201,10 @@ function getLocalInterfaces() {
       }
     }
   }
+  list.sort((a, b) => {
+    const score = (i) => (/wi-fi|ethernet|wlan|eth/i.test(i.name) ? 0 : 1);
+    return score(a) - score(b);
+  });
   return list;
 }
 
@@ -239,6 +244,7 @@ function emitWindowState() {
   });
 }
 
+// ---------- BUILT-IN TRAY & WINDOW ICON ----------
 function crc32(buf) {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
@@ -294,6 +300,7 @@ function createTrayIcon() {
   return nativeImage.createFromBuffer(png);
 }
 
+// ---------- WINDOW & TRAY ----------
 function showMainWindow() {
   if (!mainWindow) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
@@ -398,7 +405,7 @@ function createWindow() {
   });
 }
 
-// ---------- LAN DISCOVERY ----------
+// ---------- LAN UDP DISCOVERY ----------
 function broadcastHello(targetIp) {
   if (!udpSocket) return;
   const pkt = Buffer.from(
@@ -859,7 +866,6 @@ function registerIpc() {
     return true;
   });
 
-  // Remote Mouse & Keyboard Control toggle
   ipcMain.handle('remote:set-enabled', (_e, enabled) => {
     if (enabled) {
       remoteControlEnabled = true;
