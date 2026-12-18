@@ -19,6 +19,10 @@ const net = require('net');
 const fs = require('fs');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const { spawn } = require('child_process');
+
+// Crucial for LAN WebRTC: send real LAN IPv4 addresses instead of .local mDNS aliases
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 
 const UDP_PORT = 41234;
 const CHAT_PORT = 41235;
@@ -33,13 +37,17 @@ let isPinned = false;
 let prevBounds = null;
 let pendingScreenSourceId = null;
 
+// Remote Mouse & Keyboard Control state (OFF by default for safety)
+let remoteControlEnabled = false;
+let inputHelper = null;
+
 let myId = '';
 let myName = os.hostname();
-const peers = new Map(); // ip -> peer object
-const outgoingFiles = new Map(); // transferId -> state
-const acceptedIncoming = new Map(); // transferId -> state
-const incomingOffers = new Map(); // transferId -> offer
-const activeSockets = new Map(); // transferId -> socket/stream
+const peers = new Map();
+const outgoingFiles = new Map();
+const acceptedIncoming = new Map();
+const incomingOffers = new Map();
+const activeSockets = new Map();
 
 let udpSocket = null;
 let chatServer = null;
@@ -47,7 +55,6 @@ let fileServer = null;
 let helloInterval = null;
 let cleanupInterval = null;
 
-// Single instance lock to avoid port collisions
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -57,6 +64,83 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.show();
     mainWindow.focus();
   });
+}
+
+// ---------- WINDOWS REMOTE INPUT HELPER (Zero npm dependencies) ----------
+function startInputHelper() {
+  if (inputHelper || process.platform !== 'win32') return;
+  const psScript = `
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class NexusInput {
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, int dx, int dy, int d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint f, UIntPtr e);
+}
+"@
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  $p = $line.Split(' ')
+  switch ($p[0]) {
+    'M'  { [NexusInput]::mouse_event(0x8001, [int]$p[1], [int]$p[2], 0, [UIntPtr]::Zero) }
+    'LD' { [NexusInput]::mouse_event(0x8003, [int]$p[1], [int]$p[2], 0, [UIntPtr]::Zero) }
+    'LU' { [NexusInput]::mouse_event(0x8005, [int]$p[1], [int]$p[2], 0, [UIntPtr]::Zero) }
+    'RD' { [NexusInput]::mouse_event(0x8009, [int]$p[1], [int]$p[2], 0, [UIntPtr]::Zero) }
+    'RU' { [NexusInput]::mouse_event(0x8011, [int]$p[1], [int]$p[2], 0, [UIntPtr]::Zero) }
+    'MD' { [NexusInput]::mouse_event(0x8021, [int]$p[1], [int]$p[2], 0, [UIntPtr]::Zero) }
+    'MU' { [NexusInput]::mouse_event(0x8041, [int]$p[1], [int]$p[2], 0, [UIntPtr]::Zero) }
+    'W'  { [NexusInput]::mouse_event(0x0800, 0, 0, [int]$p[1], [UIntPtr]::Zero) }
+    'KD' { [NexusInput]::keybd_event([byte]$p[1], 0, 0, [UIntPtr]::Zero) }
+    'KU' { [NexusInput]::keybd_event([byte]$p[1], 0, 2, [UIntPtr]::Zero) }
+  }
+}
+`;
+  const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+  inputHelper = spawn(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+    { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] }
+  );
+  inputHelper.on('exit', () => { inputHelper = null; });
+  inputHelper.on('error', () => { inputHelper = null; });
+}
+
+function stopInputHelper() {
+  remoteControlEnabled = false;
+  if (inputHelper) {
+    try { inputHelper.stdin.end(); } catch {}
+    try { inputHelper.kill(); } catch {}
+    inputHelper = null;
+  }
+}
+
+function dispatchRemoteInput(cmd) {
+  if (!remoteControlEnabled || !inputHelper || !inputHelper.stdin || inputHelper.stdin.destroyed) return;
+  if (!cmd || typeof cmd !== 'object') return;
+  const clampCoord = (v) => Math.max(0, Math.min(65535, Math.round(Number(v) * 65535)));
+  let line = '';
+
+  if (cmd.t === 'move') {
+    line = `M ${clampCoord(cmd.x)} ${clampCoord(cmd.y)}`;
+  } else if (cmd.t === 'down' || cmd.t === 'up') {
+    const x = clampCoord(cmd.x);
+    const y = clampCoord(cmd.y);
+    const isDown = cmd.t === 'down';
+    if (cmd.b === 0) line = `${isDown ? 'LD' : 'LU'} ${x} ${y}`;
+    else if (cmd.b === 2) line = `${isDown ? 'RD' : 'RU'} ${x} ${y}`;
+    else if (cmd.b === 1) line = `${isDown ? 'MD' : 'MU'} ${x} ${y}`;
+  } else if (cmd.t === 'wheel') {
+    const delta = Math.max(-600, Math.min(600, Math.round(Number(cmd.d) || 0)));
+    line = `W ${delta}`;
+  } else if (cmd.t === 'kd' || cmd.t === 'ku') {
+    const vk = Math.round(Number(cmd.vk));
+    if (vk >= 1 && vk <= 254) {
+      line = `${cmd.t === 'kd' ? 'KD' : 'KU'} ${vk}`;
+    }
+  }
+
+  if (line) {
+    try { inputHelper.stdin.write(line + '\n'); } catch {}
+  }
 }
 
 function getConfigPath() {
@@ -84,9 +168,7 @@ function loadConfig() {
 function saveConfig() {
   try {
     fs.writeFileSync(getConfigPath(), JSON.stringify({ id: myId, name: myName }, null, 2));
-  } catch {
-    // ignore disk errors
-  }
+  } catch {}
 }
 
 function normalizeIp(addr) {
@@ -157,14 +239,11 @@ function emitWindowState() {
   });
 }
 
-// Generate crisp 16x16 PNG tray icon in pure Node (no external .ico file needed)
 function crc32(buf) {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
     c ^= buf[i];
-    for (let k = 0; k < 8; k++) {
-      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
   }
   return (c ^ 0xffffffff) >>> 0;
 }
@@ -196,7 +275,6 @@ function createTrayIcon() {
         if (isGlyph) {
           raw[p] = 255; raw[p + 1] = 255; raw[p + 2] = 255; raw[p + 3] = 255;
         } else {
-          // Blue -> cyan diagonal gradient
           const t = (x + y) / (size * 2);
           raw[p] = Math.round(37 + (6 - 37) * t);
           raw[p + 1] = Math.round(99 + (182 - 99) * t);
@@ -293,7 +371,6 @@ function createWindow() {
     }
   });
 
-  // System Tray
   tray = new Tray(icon);
   tray.setToolTip(`NexusLAN — ${myName} (${getPrimaryIp()})`);
   tray.setContextMenu(
@@ -307,7 +384,6 @@ function createWindow() {
   tray.on('click', showMainWindow);
   tray.on('double-click', showMainWindow);
 
-  // Screen Share handler for WebRTC getDisplayMedia
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
     try {
       const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
@@ -322,7 +398,7 @@ function createWindow() {
   });
 }
 
-// ---------- LAN DISCOVERY (UDP Broadcast) ----------
+// ---------- LAN DISCOVERY ----------
 function broadcastHello(targetIp) {
   if (!udpSocket) return;
   const pkt = Buffer.from(
@@ -335,29 +411,19 @@ function broadcastHello(targetIp) {
       filePort: FILE_PORT
     })
   );
-
   if (targetIp) {
     udpSocket.send(pkt, UDP_PORT, targetIp, () => {});
     return;
   }
-
   const targets = new Set(['255.255.255.255']);
-  for (const ni of getLocalInterfaces()) {
-    targets.add(ni.broadcast);
-  }
-  for (const t of targets) {
-    udpSocket.send(pkt, UDP_PORT, t, () => {});
-  }
+  for (const ni of getLocalInterfaces()) targets.add(ni.broadcast);
+  for (const t of targets) udpSocket.send(pkt, UDP_PORT, t, () => {});
 }
 
 function broadcastBye() {
   if (!udpSocket) return;
   const pkt = Buffer.from(JSON.stringify({ type: 'nexuslan-bye', id: myId }));
-  try {
-    udpSocket.send(pkt, UDP_PORT, '255.255.255.255', () => {});
-  } catch {
-    // ignore
-  }
+  try { udpSocket.send(pkt, UDP_PORT, '255.255.255.255', () => {}); } catch {}
 }
 
 function upsertPeer(ip, data, manual = false, pingMs = null) {
@@ -384,35 +450,20 @@ function upsertPeer(ip, data, manual = false, pingMs = null) {
 
 function startUdpDiscovery() {
   udpSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
-  udpSocket.on('error', (err) => {
-    console.error('UDP error:', err.message);
-  });
+  udpSocket.on('error', () => {});
   udpSocket.on('message', (msg, rinfo) => {
     let data;
-    try {
-      data = JSON.parse(msg.toString('utf8'));
-    } catch {
-      return;
-    }
-    if (!data || !data.type) return;
-    if (data.id === myId) return;
-
+    try { data = JSON.parse(msg.toString('utf8')); } catch { return; }
+    if (!data || !data.type || data.id === myId) return;
     const ip = normalizeIp(rinfo.address);
     if (data.type === 'nexuslan-hello') {
       upsertPeer(ip, data);
     } else if (data.type === 'nexuslan-bye') {
-      if (peers.has(ip)) {
-        peers.delete(ip);
-        emitPeers();
-      }
+      if (peers.has(ip)) { peers.delete(ip); emitPeers(); }
     }
   });
   udpSocket.bind(UDP_PORT, () => {
-    try {
-      udpSocket.setBroadcast(true);
-    } catch {
-      // ignore
-    }
+    try { udpSocket.setBroadcast(true); } catch {}
     broadcastHello();
   });
 
@@ -423,13 +474,9 @@ function startUdpDiscovery() {
     for (const [ip, peer] of peers.entries()) {
       if (now - peer.lastSeen > PEER_TIMEOUT_MS) {
         if (peer.manual) {
-          if (peer.online) {
-            peer.online = false;
-            changed = true;
-          }
+          if (peer.online) { peer.online = false; changed = true; }
         } else {
-          peers.delete(ip);
-          changed = true;
+          peers.delete(ip); changed = true;
         }
       }
     }
@@ -443,7 +490,6 @@ function sendTcpJson(ip, port, obj) {
     const socket = net.createConnection({ host: ip, port: port || CHAT_PORT });
     let done = false;
     socket.setTimeout(5000);
-
     const finish = (err) => {
       if (done) return;
       done = true;
@@ -451,10 +497,7 @@ function sendTcpJson(ip, port, obj) {
       if (err) reject(err);
       else resolve(true);
     };
-
-    socket.on('connect', () => {
-      socket.end(JSON.stringify(obj) + '\n', () => finish(null));
-    });
+    socket.on('connect', () => socket.end(JSON.stringify(obj) + '\n', () => finish(null)));
     socket.on('timeout', () => finish(new Error('Connection timed out')));
     socket.on('error', (err) => finish(err));
   });
@@ -467,29 +510,21 @@ function pingPeer(ip, port = CHAT_PORT) {
     let buf = '';
     let done = false;
     socket.setTimeout(3500);
-
     const finish = (res) => {
       if (done) return;
       done = true;
       socket.destroy();
       resolve(res);
     };
-
-    socket.on('connect', () => {
-      socket.write(JSON.stringify({ type: 'ping', id: myId, name: myName }) + '\n');
-    });
+    socket.on('connect', () => socket.write(JSON.stringify({ type: 'ping', id: myId, name: myName }) + '\n'));
     socket.on('data', (chunk) => {
       buf += chunk.toString('utf8');
       const nl = buf.indexOf('\n');
       if (nl !== -1) {
         try {
           const reply = JSON.parse(buf.slice(0, nl));
-          if (reply.type === 'pong') {
-            return finish({ ok: true, pingMs: Math.max(1, Date.now() - started), reply });
-          }
-        } catch {
-          // ignore
-        }
+          if (reply.type === 'pong') return finish({ ok: true, pingMs: Math.max(1, Date.now() - started), reply });
+        } catch {}
         finish({ ok: false, error: 'Invalid response' });
       }
     });
@@ -509,17 +544,13 @@ function notifyUser(title, body) {
 
 function handleIncomingChat(msg, fromIp, socket) {
   if (!msg || !msg.type) return;
-
   if (msg.type === 'ping') {
     if (msg.id !== myId) upsertPeer(fromIp, { id: msg.id, name: msg.name, port: CHAT_PORT, filePort: FILE_PORT });
     socket.write(JSON.stringify({ type: 'pong', id: myId, name: myName, port: CHAT_PORT, filePort: FILE_PORT }) + '\n');
     return;
   }
-
   if (msg.fromId === myId) return;
-  if (msg.fromId) {
-    upsertPeer(fromIp, { id: msg.fromId, name: msg.fromName, port: CHAT_PORT, filePort: FILE_PORT });
-  }
+  if (msg.fromId) upsertPeer(fromIp, { id: msg.fromId, name: msg.fromName, port: CHAT_PORT, filePort: FILE_PORT });
 
   if (msg.type === 'chat' || msg.type === 'broadcast') {
     const incoming = {
@@ -533,10 +564,7 @@ function handleIncomingChat(msg, fromIp, socket) {
       direction: 'in'
     };
     sendToUI('chat:message', incoming);
-    notifyUser(
-      msg.type === 'broadcast' ? `Broadcast from ${incoming.fromName}` : incoming.fromName,
-      incoming.text.slice(0, 120)
-    );
+    notifyUser(msg.type === 'broadcast' ? `Broadcast from ${incoming.fromName}` : incoming.fromName, incoming.text.slice(0, 120));
   } else if (msg.type === 'file-offer') {
     const offer = {
       transferId: msg.transferId,
@@ -577,25 +605,17 @@ function startChatServer() {
     let buf = '';
     socket.on('data', (chunk) => {
       buf += chunk.toString('utf8');
-      if (buf.length > 2 * 1024 * 1024) {
-        socket.destroy();
-        return;
-      }
+      if (buf.length > 2 * 1024 * 1024) { socket.destroy(); return; }
       let nl;
       while ((nl = buf.indexOf('\n')) !== -1) {
         const line = buf.slice(0, nl).trim();
         buf = buf.slice(nl + 1);
         if (!line) continue;
-        try {
-          handleIncomingChat(JSON.parse(line), fromIp, socket);
-        } catch {
-          // ignore malformed JSON
-        }
+        try { handleIncomingChat(JSON.parse(line), fromIp, socket); } catch {}
       }
     });
     socket.on('error', () => {});
   });
-
   chatServer.on('error', (err) => {
     dialog.showErrorBox('NexusLAN Port Error', `Could not listen on port ${CHAT_PORT}: ${err.message}`);
   });
@@ -607,51 +627,33 @@ function streamFileToPeer(transferId, info, targetIp, targetPort) {
   const socket = net.createConnection({ host: targetIp, port: targetPort });
   const readStream = fs.createReadStream(info.filePath);
   activeSockets.set(transferId, { socket, stream: readStream });
-
-  let sent = 0;
-  let started = Date.now();
-  let lastEmit = 0;
+  let sent = 0, started = Date.now(), lastEmit = 0;
 
   socket.on('connect', () => {
     sendToUI('file:status', { transferId, status: 'transferring' });
     socket.write(JSON.stringify({ transferId, token: info.token }) + '\n');
     readStream.pipe(socket);
   });
-
   readStream.on('data', (chunk) => {
     sent += chunk.length;
     const now = Date.now();
     if (now - lastEmit > 120 || sent >= info.size) {
       lastEmit = now;
-      const elapsed = Math.max(0.1, (now - started) / 1000);
-      sendToUI('file:progress', {
-        transferId,
-        sent,
-        total: info.size,
-        speedBps: sent / elapsed
-      });
+      sendToUI('file:progress', { transferId, sent, total: info.size, speedBps: sent / Math.max(0.1, (now - started) / 1000) });
     }
   });
-
   socket.on('close', () => {
     const out = outgoingFiles.get(transferId);
     const canceled = out && out.canceled;
     outgoingFiles.delete(transferId);
     activeSockets.delete(transferId);
-    if (canceled) {
-      sendToUI('file:status', { transferId, status: 'canceled' });
-    } else if (sent >= info.size) {
-      sendToUI('file:status', { transferId, status: 'completed' });
-    } else {
-      sendToUI('file:status', { transferId, status: 'error', error: 'Connection dropped' });
-    }
+    if (canceled) sendToUI('file:status', { transferId, status: 'canceled' });
+    else if (sent >= info.size) sendToUI('file:status', { transferId, status: 'completed' });
+    else sendToUI('file:status', { transferId, status: 'error', error: 'Connection dropped' });
   });
-
   const onErr = (err) => {
-    readStream.destroy();
-    socket.destroy();
-    outgoingFiles.delete(transferId);
-    activeSockets.delete(transferId);
+    readStream.destroy(); socket.destroy();
+    outgoingFiles.delete(transferId); activeSockets.delete(transferId);
     sendToUI('file:status', { transferId, status: 'error', error: err.message });
   };
   socket.on('error', onErr);
@@ -660,31 +662,17 @@ function streamFileToPeer(transferId, info, targetIp, targetPort) {
 
 function startFileServer() {
   fileServer = net.createServer((socket) => {
-    let headerBuf = Buffer.alloc(0);
-    let headerParsed = false;
-    let info = null;
-    let writeStream = null;
-    let received = 0;
-    let started = Date.now();
-    let lastEmit = 0;
+    let headerBuf = Buffer.alloc(0), headerParsed = false, info = null, writeStream = null;
+    let received = 0, started = Date.now(), lastEmit = 0;
 
     const cleanup = (status, error) => {
-      if (writeStream) {
-        writeStream.end();
-        writeStream = null;
-      }
+      if (writeStream) { writeStream.end(); writeStream = null; }
       if (info) {
         acceptedIncoming.delete(info.transferId);
         activeSockets.delete(info.transferId);
-        sendToUI('file:status', {
-          transferId: info.transferId,
-          status,
-          savePath: status === 'completed' ? info.savePath : undefined,
-          error
-        });
+        sendToUI('file:status', { transferId: info.transferId, status, savePath: status === 'completed' ? info.savePath : undefined, error });
       }
     };
-
     const handleBytes = (chunk) => {
       if (!writeStream) return;
       received += chunk.length;
@@ -695,66 +683,36 @@ function startFileServer() {
       const now = Date.now();
       if (now - lastEmit > 120 || received >= info.size) {
         lastEmit = now;
-        const elapsed = Math.max(0.1, (now - started) / 1000);
-        sendToUI('file:progress', {
-          transferId: info.transferId,
-          sent: received,
-          total: info.size,
-          speedBps: received / elapsed
-        });
+        sendToUI('file:progress', { transferId: info.transferId, sent: received, total: info.size, speedBps: received / Math.max(0.1, (now - started) / 1000) });
       }
     };
-
     socket.on('data', (chunk) => {
-      if (headerParsed) {
-        handleBytes(chunk);
-        return;
-      }
+      if (headerParsed) return handleBytes(chunk);
       headerBuf = Buffer.concat([headerBuf, chunk]);
       const nl = headerBuf.indexOf(0x0a);
-      if (nl === -1) {
-        if (headerBuf.length > 8192) socket.destroy();
-        return;
-      }
+      if (nl === -1) { if (headerBuf.length > 8192) socket.destroy(); return; }
       let header;
-      try {
-        header = JSON.parse(headerBuf.subarray(0, nl).toString('utf8'));
-      } catch {
-        socket.destroy();
-        return;
-      }
+      try { header = JSON.parse(headerBuf.subarray(0, nl).toString('utf8')); } catch { socket.destroy(); return; }
       const match = acceptedIncoming.get(header.transferId);
-      if (!match || match.token !== header.token) {
-        socket.destroy();
-        return;
-      }
+      if (!match || match.token !== header.token) { socket.destroy(); return; }
       headerParsed = true;
       info = { ...match, transferId: header.transferId };
       writeStream = fs.createWriteStream(info.savePath);
       activeSockets.set(info.transferId, { socket, stream: writeStream });
       sendToUI('file:status', { transferId: info.transferId, status: 'transferring' });
-      writeStream.on('error', (err) => {
-        socket.destroy();
-        cleanup('error', err.message);
-      });
-
+      writeStream.on('error', (err) => { socket.destroy(); cleanup('error', err.message); });
       const rest = headerBuf.subarray(nl + 1);
       headerBuf = Buffer.alloc(0);
       if (rest.length > 0) handleBytes(rest);
     });
-
     socket.on('close', () => {
       if (!info) return;
       if (info.canceled) cleanup('canceled');
       else if (received >= info.size) cleanup('completed');
       else cleanup('error', 'Incomplete transfer');
     });
-
-    socket.on('error', (err) => {
-      if (info) cleanup('error', err.message);
-    });
+    socket.on('error', (err) => { if (info) cleanup('error', err.message); });
   });
-
   fileServer.on('error', (err) => {
     dialog.showErrorBox('NexusLAN File Port Error', `Could not listen on port ${FILE_PORT}: ${err.message}`);
   });
@@ -767,9 +725,7 @@ function registerIpc() {
   ipcMain.handle('self:set-name', (_e, name) => {
     const clean = String(name || '').trim().slice(0, 40);
     if (clean) {
-      myName = clean;
-      saveConfig();
-      broadcastHello();
+      myName = clean; saveConfig(); broadcastHello();
       if (tray) tray.setToolTip(`NexusLAN — ${myName} (${getPrimaryIp()})`);
     }
     return getSelfInfo();
@@ -787,15 +743,10 @@ function registerIpc() {
   });
   ipcMain.handle('peers:add-ip', async (_e, rawIp) => {
     const ip = String(rawIp || '').trim();
-    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
-      return { ok: false, error: 'Enter a valid IPv4 address (e.g. 192.168.1.25)' };
-    }
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return { ok: false, error: 'Enter a valid IPv4 address (e.g. 192.168.1.25)' };
     broadcastHello(ip);
     const res = await pingPeer(ip, CHAT_PORT);
-    if (res.ok) {
-      upsertPeer(ip, res.reply, true, res.pingMs);
-      return { ok: true, ip };
-    }
+    if (res.ok) { upsertPeer(ip, res.reply, true, res.pingMs); return { ok: true, ip }; }
     return { ok: false, error: res.error || 'No response from NexusLAN on that IP' };
   });
 
@@ -816,52 +767,24 @@ function registerIpc() {
     return isPinned;
   });
   ipcMain.on('win:close', () => mainWindow && mainWindow.hide());
-  ipcMain.on('win:quit', () => {
-    isQuitting = true;
-    app.quit();
-  });
+  ipcMain.on('win:quit', () => { isQuitting = true; app.quit(); });
 
   ipcMain.handle('chat:send', async (_e, { toIp, text }) => {
-    const msg = {
-      id: crypto.randomUUID(),
-      type: 'chat',
-      fromId: myId,
-      fromName: myName,
-      text: String(text || ''),
-      ts: Date.now()
-    };
-    try {
-      await sendTcpJson(toIp, CHAT_PORT, msg);
-      return { ok: true, message: { ...msg, toIp, direction: 'out' } };
-    } catch (err) {
-      return { ok: false, error: err.message };
-    }
+    const msg = { id: crypto.randomUUID(), type: 'chat', fromId: myId, fromName: myName, text: String(text || ''), ts: Date.now() };
+    try { await sendTcpJson(toIp, CHAT_PORT, msg); return { ok: true, message: { ...msg, toIp, direction: 'out' } }; }
+    catch (err) { return { ok: false, error: err.message }; }
   });
 
   ipcMain.handle('chat:broadcast', async (_e, text) => {
     const online = Array.from(peers.values()).filter((p) => p.online);
-    const msg = {
-      id: crypto.randomUUID(),
-      type: 'broadcast',
-      fromId: myId,
-      fromName: myName,
-      text: String(text || ''),
-      ts: Date.now()
-    };
+    const msg = { id: crypto.randomUUID(), type: 'broadcast', fromId: myId, fromName: myName, text: String(text || ''), ts: Date.now() };
     const results = await Promise.allSettled(online.map((p) => sendTcpJson(p.ip, p.port, msg)));
-    const delivered = results.filter((r) => r.status === 'fulfilled').length;
-    return { ok: true, delivered, total: online.length, message: { ...msg, direction: 'out' } };
+    return { ok: true, delivered: results.filter((r) => r.status === 'fulfilled').length, total: online.length, message: { ...msg, direction: 'out' } };
   });
 
   ipcMain.handle('rtc:signal', async (_e, { toIp, kind, data }) => {
     try {
-      await sendTcpJson(toIp, CHAT_PORT, {
-        type: 'rtc-signal',
-        fromId: myId,
-        fromName: myName,
-        kind,
-        data
-      });
+      await sendTcpJson(toIp, CHAT_PORT, { type: 'rtc-signal', fromId: myId, fromName: myName, kind, data });
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err.message };
@@ -869,37 +792,16 @@ function registerIpc() {
   });
 
   ipcMain.handle('file:pick-send', async (_e, peerIp) => {
-    const res = await dialog.showOpenDialog(mainWindow, {
-      title: 'Select file to send over LAN',
-      properties: ['openFile']
-    });
+    const res = await dialog.showOpenDialog(mainWindow, { title: 'Select file to send over LAN', properties: ['openFile'] });
     if (res.canceled || !res.filePaths.length) return { canceled: true };
     const filePath = res.filePaths[0];
     const stat = fs.statSync(filePath);
     const fileName = path.basename(filePath);
     const transferId = crypto.randomUUID();
     const token = crypto.randomBytes(8).toString('hex');
-
-    outgoingFiles.set(transferId, {
-      filePath,
-      fileName,
-      size: stat.size,
-      peerIp,
-      token,
-      canceled: false
-    });
-
+    outgoingFiles.set(transferId, { filePath, fileName, size: stat.size, peerIp, token, canceled: false });
     try {
-      await sendTcpJson(peerIp, CHAT_PORT, {
-        type: 'file-offer',
-        transferId,
-        token,
-        fileName,
-        size: stat.size,
-        fromId: myId,
-        fromName: myName,
-        ts: Date.now()
-      });
+      await sendTcpJson(peerIp, CHAT_PORT, { type: 'file-offer', transferId, token, fileName, size: stat.size, fromId: myId, fromName: myName, ts: Date.now() });
       return { ok: true, transferId, fileName, size: stat.size, peerIp };
     } catch (err) {
       outgoingFiles.delete(transferId);
@@ -910,30 +812,12 @@ function registerIpc() {
   ipcMain.handle('file:accept', async (_e, transferId) => {
     const offer = incomingOffers.get(transferId);
     if (!offer) return { ok: false, error: 'Offer expired' };
-    const defaultPath = path.join(app.getPath('downloads'), path.basename(offer.fileName));
-    const res = await dialog.showSaveDialog(mainWindow, {
-      title: 'Save incoming LAN file',
-      defaultPath
-    });
+    const res = await dialog.showSaveDialog(mainWindow, { title: 'Save incoming LAN file', defaultPath: path.join(app.getPath('downloads'), path.basename(offer.fileName)) });
     if (res.canceled || !res.filePath) return { canceled: true };
-
-    // Register BEFORE sending file-accept to prevent race condition
-    acceptedIncoming.set(transferId, {
-      savePath: res.filePath,
-      token: offer.token,
-      size: offer.size,
-      fileName: offer.fileName,
-      canceled: false
-    });
+    acceptedIncoming.set(transferId, { savePath: res.filePath, token: offer.token, size: offer.size, fileName: offer.fileName, canceled: false });
     incomingOffers.delete(transferId);
-
     try {
-      await sendTcpJson(offer.fromIp, CHAT_PORT, {
-        type: 'file-accept',
-        transferId,
-        token: offer.token,
-        filePort: FILE_PORT
-      });
+      await sendTcpJson(offer.fromIp, CHAT_PORT, { type: 'file-accept', transferId, token: offer.token, filePort: FILE_PORT });
       return { ok: true, savePath: res.filePath };
     } catch (err) {
       acceptedIncoming.delete(transferId);
@@ -945,11 +829,7 @@ function registerIpc() {
     const offer = incomingOffers.get(transferId);
     if (offer) {
       incomingOffers.delete(transferId);
-      sendTcpJson(offer.fromIp, CHAT_PORT, {
-        type: 'file-reject',
-        transferId,
-        token: offer.token
-      }).catch(() => {});
+      sendTcpJson(offer.fromIp, CHAT_PORT, { type: 'file-reject', transferId, token: offer.token }).catch(() => {});
     }
     return { ok: true };
   });
@@ -970,21 +850,27 @@ function registerIpc() {
   });
 
   ipcMain.handle('screen:get-sources', async () => {
-    const sources = await desktopCapturer.getSources({
-      types: ['screen', 'window'],
-      thumbnailSize: { width: 320, height: 180 }
-    });
-    return sources.map((s) => ({
-      id: s.id,
-      name: s.name,
-      thumbnail: s.thumbnail.toDataURL()
-    }));
+    const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
+    return sources.map((s) => ({ id: s.id, name: s.name, thumbnail: s.thumbnail.toDataURL() }));
   });
 
   ipcMain.handle('screen:set-source', (_e, sourceId) => {
     pendingScreenSourceId = sourceId;
     return true;
   });
+
+  // Remote Mouse & Keyboard Control toggle
+  ipcMain.handle('remote:set-enabled', (_e, enabled) => {
+    if (enabled) {
+      remoteControlEnabled = true;
+      startInputHelper();
+    } else {
+      stopInputHelper();
+    }
+    return remoteControlEnabled;
+  });
+
+  ipcMain.on('remote:input', (_e, cmd) => dispatchRemoteInput(cmd));
 }
 
 app.whenReady().then(() => {
@@ -998,6 +884,7 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  stopInputHelper();
   broadcastBye();
   clearInterval(helloInterval);
   clearInterval(cleanupInterval);
