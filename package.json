@@ -1,24 +1,33 @@
 {
   "name": "nexuslan",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "NexusLAN Desktop Messenger",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win portable"
+    "build": "electron-builder --win nsis"
   },
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^25.1.8"
+    "electron": "^35.0.0",
+    "electron-builder": "^26.18.0"
   },
   "build": {
-    "appId": "com.nexuslan.app",
+    "appId": "com.nexuslan.desktop",
     "productName": "NexusLAN",
     "win": {
-      "target": "portable"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "NexusLAN-Setup.exe"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "runAfterFinish": true
     }
-  },
-  "allowScripts": {
-    "electron@33.4.11": true
   }
 }
