@@ -27,15 +27,8 @@
     overflow: hidden;
     user-select: none;
   }
-  .app {
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
-    border: 1px solid #1e293b;
-    background: var(--bg);
-  }
+  .app { display: flex; flex-direction: column; height: 100vh; border: 1px solid #1e293b; background: var(--bg); }
 
-  /* Custom Frameless Titlebar */
   .titlebar {
     height: 40px;
     background: #0d1322;
@@ -47,575 +40,219 @@
     -webkit-app-region: drag;
     flex-shrink: 0;
   }
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-weight: 600;
-    font-size: 13px;
-    letter-spacing: 0.2px;
-  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
   .logo {
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
+    width: 22px; height: 22px; border-radius: 6px;
     background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    display: grid;
-    place-items: center;
-    color: #fff;
-    font-weight: 700;
-    font-size: 12px;
+    display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 12px;
   }
-  .tb-center {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 11px;
-  }
+  .tb-center { display: flex; align-items: center; gap: 8px; font-size: 11px; }
   .pill {
-    padding: 3px 9px;
-    border-radius: 999px;
-    background: rgba(30, 41, 59, 0.85);
-    border: 1px solid #263449;
-    color: #cbd5e1;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    white-space: nowrap;
+    padding: 3px 9px; border-radius: 999px; background: rgba(30, 41, 59, 0.85);
+    border: 1px solid #263449; color: #cbd5e1; display: flex; align-items: center; gap: 5px; white-space: nowrap;
   }
-  .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--ok);
-    box-shadow: 0 0 8px var(--ok);
-  }
-  .win-controls {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    -webkit-app-region: no-drag;
-  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .win-controls { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
   .win-btn {
-    width: 32px;
-    height: 28px;
-    border: none;
-    background: transparent;
-    color: #94a3b8;
-    border-radius: 6px;
-    cursor: pointer;
-    display: grid;
-    place-items: center;
-    transition: background 0.15s, color 0.15s;
+    width: 32px; height: 28px; border: none; background: transparent; color: #94a3b8;
+    border-radius: 6px; cursor: pointer; display: grid; place-items: center;
   }
   .win-btn:hover { background: #1e293b; color: #f8fafc; }
   .win-btn.close:hover { background: #dc2626; color: #fff; }
   .win-btn.active { color: #38bdf8; background: rgba(56, 189, 248, 0.14); }
 
-  /* Body layout */
-  .main {
-    flex: 1;
-    display: flex;
-    min-height: 0;
-  }
+  .main { flex: 1; display: flex; min-height: 0; }
   .sidebar {
-    width: 270px;
-    background: var(--panel-2);
-    border-right: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    flex-shrink: 0;
+    width: 270px; background: var(--panel-2); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; flex-shrink: 0;
   }
   .self-card {
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    padding: 10px 12px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
   }
   .self-meta { min-width: 0; }
-  .self-name {
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+  .self-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .self-ip { font-size: 11px; color: var(--muted); }
-  .side-actions {
-    padding: 10px 12px 6px;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-  }
+  .side-actions { padding: 10px 12px 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
   .btn {
-    border: 1px solid #263449;
-    background: #172033;
-    color: var(--text);
-    font-size: 12px;
-    padding: 6px 10px;
-    border-radius: 8px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    transition: background 0.15s, border-color 0.15s;
+    border: 1px solid #263449; background: #172033; color: var(--text); font-size: 12px;
+    padding: 6px 10px; border-radius: 8px; cursor: pointer; display: inline-flex;
+    align-items: center; justify-content: center; gap: 5px;
   }
   .btn:hover { background: #1e2a42; border-color: #334155; }
-  .btn-primary {
-    border: none;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    color: #fff;
-    font-weight: 600;
-  }
-  .btn-primary:hover { filter: brightness(1.08); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { border: none; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; font-weight: 600; }
+  .btn-ok { border: 1px solid #16a34a; background: rgba(34, 197, 94, 0.2); color: #86efac; font-weight: 600; }
+  .btn-danger { border: 1px solid #dc2626; background: #dc2626; color: #fff; font-weight: 600; }
   .btn-sm { padding: 4px 8px; font-size: 11px; border-radius: 6px; }
 
-  .search-row {
-    padding: 6px 12px 10px;
-    display: flex;
-    gap: 6px;
-    border-bottom: 1px solid var(--border);
-  }
+  .search-row { padding: 6px 12px 10px; display: flex; gap: 6px; border-bottom: 1px solid var(--border); }
   .input {
-    flex: 1;
-    min-width: 0;
-    background: #0b1220;
-    border: 1px solid #263449;
-    border-radius: 8px;
-    color: var(--text);
-    font-size: 12px;
-    padding: 7px 10px;
-    outline: none;
-    user-select: text;
+    flex: 1; min-width: 0; background: #0b1220; border: 1px solid #263449; border-radius: 8px;
+    color: var(--text); font-size: 12px; padding: 7px 10px; outline: none; user-select: text;
   }
   .input:focus { border-color: var(--accent); }
 
-  .peer-list {
-    flex: 1;
-    overflow-y: auto;
-    padding: 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
+  .peer-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
   .peer-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 9px 10px;
-    border-radius: 10px;
-    cursor: pointer;
-    border: 1px solid transparent;
-    transition: background 0.15s, border-color 0.15s;
+    display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px;
+    cursor: pointer; border: 1px solid transparent;
   }
   .peer-item:hover { background: #162033; }
   .peer-item.active { background: #1a2740; border-color: #2f4366; }
   .avatar {
-    width: 34px;
-    height: 34px;
-    border-radius: 9px;
-    background: linear-gradient(135deg, #2563eb, #0891b2);
-    display: grid;
-    place-items: center;
-    color: #fff;
-    font-weight: 700;
-    font-size: 12px;
-    flex-shrink: 0;
-    position: relative;
+    width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #2563eb, #0891b2);
+    display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 12px; flex-shrink: 0; position: relative;
   }
   .avatar .status-dot {
-    position: absolute;
-    bottom: -2px;
-    right: -2px;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--ok);
-    border: 2px solid var(--panel-2);
+    position: absolute; bottom: -2px; right: -2px; width: 10px; height: 10px;
+    border-radius: 50%; background: var(--ok); border: 2px solid var(--panel-2);
   }
   .avatar.offline .status-dot { background: #64748b; }
   .peer-info { flex: 1; min-width: 0; }
-  .peer-name {
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+  .peer-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .peer-sub { font-size: 11px; color: var(--muted); }
   .badge {
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
-    border-radius: 999px;
-    background: var(--accent-2);
-    color: #06131f;
-    font-size: 10px;
-    font-weight: 700;
-    display: grid;
-    place-items: center;
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+    background: var(--accent-2); color: #06131f; font-size: 10px; font-weight: 700; display: grid; place-items: center;
   }
   .side-foot {
-    padding: 8px 12px;
-    border-top: 1px solid var(--border);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 11px;
-    color: var(--muted);
+    padding: 8px 12px; border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted);
   }
-  .empty-peers {
-    padding: 20px 12px;
-    text-align: center;
-    font-size: 12px;
-    color: var(--muted);
-    line-height: 1.5;
-  }
+  .empty-peers { padding: 20px 12px; text-align: center; font-size: 12px; color: var(--muted); line-height: 1.5; }
 
-  /* Chat Panel */
-  .chat-panel {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    background: var(--bg);
-  }
+  .chat-panel { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
   .chat-header {
-    padding: 10px 14px;
-    background: rgba(15, 23, 42, 0.72);
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-shrink: 0;
+    padding: 10px 14px; background: rgba(15, 23, 42, 0.72); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;
   }
   .chat-peer { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .chat-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
   .compact-select {
-    display: none;
-    background: #0f172a;
-    color: var(--text);
-    border: 1px solid #263449;
-    border-radius: 7px;
-    padding: 5px 8px;
-    font-size: 12px;
-    max-width: 170px;
-    outline: none;
+    display: none; background: #0f172a; color: var(--text); border: 1px solid #263449;
+    border-radius: 7px; padding: 5px 8px; font-size: 12px; max-width: 170px; outline: none;
   }
 
-  .messages {
-    flex: 1;
-    overflow-y: auto;
-    padding: 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    user-select: text;
-  }
-  .empty-chat {
-    margin: auto;
-    text-align: center;
-    color: var(--muted);
-    max-width: 340px;
-    font-size: 13px;
-    line-height: 1.6;
-  }
+  .messages { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; user-select: text; }
+  .empty-chat { margin: auto; text-align: center; color: var(--muted); max-width: 340px; font-size: 13px; line-height: 1.6; }
   .empty-chat h3 { color: var(--text); margin-bottom: 6px; font-size: 15px; }
 
   .msg {
-    max-width: 74%;
-    padding: 9px 12px;
-    border-radius: 12px;
-    font-size: 13px;
-    line-height: 1.45;
-    word-break: break-word;
-    white-space: pre-wrap;
-    position: relative;
+    max-width: 74%; padding: 9px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45;
+    word-break: break-word; white-space: pre-wrap;
   }
-  .msg.in {
-    align-self: flex-start;
-    background: #172033;
-    border: 1px solid #233048;
-    border-bottom-left-radius: 4px;
-  }
-  .msg.out {
-    align-self: flex-end;
-    background: linear-gradient(135deg, #2563eb, #0284c7);
-    color: #fff;
-    border-bottom-right-radius: 4px;
-  }
-  .msg.broadcast {
-    border-color: var(--warn);
-    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25);
-  }
-  .msg-tag {
-    display: inline-block;
-    font-size: 10px;
-    font-weight: 700;
-    color: #fbbf24;
-    margin-bottom: 3px;
-  }
-  .msg-meta {
-    font-size: 10px;
-    color: rgba(226, 232, 240, 0.65);
-    margin-top: 4px;
-    text-align: right;
-  }
+  .msg.in { align-self: flex-start; background: #172033; border: 1px solid #233048; border-bottom-left-radius: 4px; }
+  .msg.out { align-self: flex-end; background: linear-gradient(135deg, #2563eb, #0284c7); color: #fff; border-bottom-right-radius: 4px; }
+  .msg.broadcast { border-color: var(--warn); box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25); }
+  .msg-tag { display: inline-block; font-size: 10px; font-weight: 700; color: #fbbf24; margin-bottom: 3px; }
+  .msg-meta { font-size: 10px; color: rgba(226, 232, 240, 0.65); margin-top: 4px; text-align: right; }
 
-  /* File Transfer Card */
-  .file-card {
-    background: #121b2e;
-    border: 1px solid #2a3c5a;
-    border-radius: 10px;
-    padding: 10px 12px;
-    min-width: 240px;
-    max-width: 320px;
-  }
+  .file-card { background: #121b2e; border: 1px solid #2a3c5a; border-radius: 10px; padding: 10px 12px; min-width: 240px; max-width: 320px; }
   .file-name { font-size: 12.5px; font-weight: 600; word-break: break-all; }
   .file-size { font-size: 11px; color: var(--muted); margin: 2px 0 8px; }
-  .progress-wrap {
-    height: 6px;
-    background: #0b0f19;
-    border-radius: 999px;
-    overflow: hidden;
-    margin-bottom: 6px;
-  }
-  .progress-bar {
-    height: 100%;
-    width: 0%;
-    background: linear-gradient(90deg, var(--accent), var(--accent-2));
-    transition: width 0.12s;
-  }
-  .file-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font-size: 11px;
-    color: var(--muted);
-  }
+  .progress-wrap { height: 6px; background: #0b0f19; border-radius: 999px; overflow: hidden; margin-bottom: 6px; }
+  .progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width 0.12s; }
+  .file-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); }
 
-  /* Incoming Screen Share Banner */
   .screen-banner {
-    display: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 8px 14px;
-    background: rgba(59, 130, 246, 0.16);
-    border-bottom: 1px solid rgba(59, 130, 246, 0.35);
-    font-size: 12px;
+    display: none; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 14px; background: rgba(59, 130, 246, 0.16); border-bottom: 1px solid rgba(59, 130, 246, 0.35); font-size: 12px;
   }
   .screen-banner.show { display: flex; }
 
-  /* Composer */
-  .composer-wrap {
-    position: relative;
-    padding: 10px 12px;
-    background: #0d1322;
-    border-top: 1px solid var(--border);
-    flex-shrink: 0;
-  }
+  .composer-wrap { position: relative; padding: 10px 12px; background: #0d1322; border-top: 1px solid var(--border); flex-shrink: 0; }
   .composer {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    background: #131c2e;
-    border: 1px solid #263449;
-    border-radius: 10px;
-    padding: 5px 7px;
+    display: flex; align-items: center; gap: 6px; background: #131c2e;
+    border: 1px solid #263449; border-radius: 10px; padding: 5px 7px;
   }
   .composer textarea {
-    flex: 1;
-    background: transparent;
-    border: none;
-    outline: none;
-    color: var(--text);
-    font-family: inherit;
-    font-size: 13px;
-    resize: none;
-    height: 24px;
-    max-height: 84px;
-    line-height: 22px;
-    padding: 1px 4px;
-    user-select: text;
+    flex: 1; background: transparent; border: none; outline: none; color: var(--text);
+    font-family: inherit; font-size: 13px; resize: none; height: 24px; max-height: 84px; line-height: 22px; padding: 1px 4px; user-select: text;
   }
   .icon-btn {
-    width: 30px;
-    height: 30px;
-    border: none;
-    background: transparent;
-    color: var(--muted);
-    border-radius: 7px;
-    cursor: pointer;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
+    width: 30px; height: 30px; border: none; background: transparent; color: var(--muted);
+    border-radius: 7px; cursor: pointer; display: grid; place-items: center; flex-shrink: 0;
   }
   .icon-btn:hover { background: #1e293b; color: #f8fafc; }
 
   .emoji-pop {
-    position: absolute;
-    bottom: 58px;
-    left: 12px;
-    background: #131c2e;
-    border: 1px solid #2b3b55;
-    border-radius: 10px;
-    padding: 8px;
-    display: none;
-    grid-template-columns: repeat(8, 28px);
-    gap: 4px;
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
-    z-index: 30;
+    position: absolute; bottom: 58px; left: 12px; background: #131c2e; border: 1px solid #2b3b55;
+    border-radius: 10px; padding: 8px; display: none; grid-template-columns: repeat(8, 28px); gap: 4px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); z-index: 30;
   }
   .emoji-pop.show { display: grid; }
-  .emoji-btn {
-    width: 28px;
-    height: 28px;
-    border: none;
-    background: transparent;
-    font-size: 16px;
-    border-radius: 6px;
-    cursor: pointer;
-  }
+  .emoji-btn { width: 28px; height: 28px; border: none; background: transparent; font-size: 16px; border-radius: 6px; cursor: pointer; }
   .emoji-btn:hover { background: #22304a; }
 
-  /* Compact Mode Overrides */
   body.compact .sidebar { display: none; }
   body.compact .tb-center { display: none; }
   body.compact .compact-select { display: inline-block; }
-  body.compact .chat-peer .avatar,
-  body.compact .chat-peer .peer-info { display: none; }
+  body.compact .chat-peer .avatar, body.compact .chat-peer .peer-info { display: none; }
   body.compact .btn-label { display: none; }
   body.compact .msg { max-width: 88%; }
 
-  /* Modal */
   .modal-bg {
-    position: fixed;
-    inset: 40px 0 0 0;
-    background: rgba(5, 8, 15, 0.82);
-    display: none;
-    align-items: center;
-    justify-content: center;
-    z-index: 50;
-    padding: 16px;
+    position: fixed; inset: 40px 0 0 0; background: rgba(5, 8, 15, 0.85);
+    display: none; align-items: center; justify-content: center; z-index: 50; padding: 12px;
   }
   .modal-bg.show { display: flex; }
   .modal {
-    width: 100%;
-    max-width: 780px;
-    max-height: 100%;
-    background: #0f172a;
-    border: 1px solid #2a3c5a;
-    border-radius: 12px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    width: 100%; max-width: 920px; max-height: 100%; background: #0f172a; border: 1px solid #2a3c5a;
+    border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
   }
   .modal-head {
-    padding: 11px 14px;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 13px;
-    font-weight: 600;
+    padding: 10px 12px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 12.5px; font-weight: 600;
   }
-  .modal-body {
-    padding: 14px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .source-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-    gap: 10px;
-  }
+  .modal-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .modal-body { padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .source-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
   .source-card {
-    border: 1px solid #263449;
-    border-radius: 8px;
-    padding: 6px;
-    cursor: pointer;
-    background: #0b1220;
-    text-align: center;
-    font-size: 11px;
+    border: 1px solid #263449; border-radius: 8px; padding: 6px; cursor: pointer;
+    background: #0b1220; text-align: center; font-size: 11px;
   }
   .source-card:hover { border-color: var(--accent-2); }
   .source-card img { width: 100%; border-radius: 4px; margin-bottom: 5px; display: block; }
 
   .stage {
-    position: relative;
-    background: #050810;
-    border-radius: 8px;
-    overflow: hidden;
-    border: 1px solid #1e293b;
-    display: none;
-    aspect-ratio: 16 / 9;
+    position: relative; background: #050810; border-radius: 8px; overflow: hidden;
+    border: 1px solid #1e293b; display: none; aspect-ratio: 16 / 9; outline: none;
   }
   .stage.show { display: block; }
+  .stage.controlling { border-color: #22c55e; box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.45); cursor: pointer; }
   .stage video { width: 100%; height: 100%; object-fit: contain; display: block; }
-  .stage canvas {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    cursor: crosshair;
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .stage.annotating canvas { pointer-events: auto; cursor: crosshair; }
+  .status-pill {
+    font-size: 11px; padding: 3px 8px; border-radius: 999px;
+    background: #1e293b; color: #cbd5e1; border: 1px solid #334155;
   }
+  .status-pill.live { background: rgba(34, 197, 94, 0.16); color: #86efac; border-color: rgba(34, 197, 94, 0.4); }
+  .status-pill.err { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
 
-  .radar-box {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 0;
-  }
+  .radar-box { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 10px 0; }
   .radar {
-    width: 210px;
-    height: 210px;
-    border-radius: 50%;
-    position: relative;
+    width: 210px; height: 210px; border-radius: 50%; position: relative;
     border: 1px solid rgba(6, 182, 212, 0.35);
-    background:
-      radial-gradient(circle, rgba(6, 182, 212, 0.14) 0%, transparent 65%),
-      repeating-radial-gradient(circle, transparent 0 34px, rgba(6, 182, 212, 0.14) 34px 35px);
+    background: radial-gradient(circle, rgba(6, 182, 212, 0.14) 0%, transparent 65%),
+                repeating-radial-gradient(circle, transparent 0 34px, rgba(6, 182, 212, 0.14) 34px 35px);
     overflow: hidden;
   }
   .radar::before {
-    content: '';
-    position: absolute;
-    inset: 0;
+    content: ''; position: absolute; inset: 0;
     background: conic-gradient(from 0deg, rgba(6, 182, 212, 0.32), transparent 60deg);
     animation: spin 3s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
   .radar-node {
-    position: absolute;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--ok);
-    box-shadow: 0 0 10px var(--ok);
-    transform: translate(-50%, -50%);
+    position: absolute; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--ok); box-shadow: 0 0 10px var(--ok); transform: translate(-50%, -50%);
   }
   .toast {
-    position: fixed;
-    bottom: 64px;
-    right: 16px;
-    background: #1e293b;
-    border: 1px solid #334155;
-    color: var(--text);
-    padding: 8px 12px;
-    border-radius: 8px;
-    font-size: 12px;
-    display: none;
-    z-index: 80;
+    position: fixed; bottom: 64px; right: 16px; background: #1e293b; border: 1px solid #334155;
+    color: var(--text); padding: 8px 12px; border-radius: 8px; font-size: 12px; display: none; z-index: 80;
   }
   .toast.show { display: block; }
   ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -624,7 +261,6 @@
 </head>
 <body>
 <div class="app">
-  <!-- Single Custom Frameless Titlebar -->
   <div class="titlebar" id="titlebar">
     <div class="brand">
       <div class="logo">N</div>
@@ -653,35 +289,29 @@
   </div>
 
   <div class="main">
-    <!-- Left Sidebar -->
     <aside class="sidebar">
       <div class="self-card">
         <div class="self-meta">
           <div class="self-name" id="selfName">This PC</div>
           <div class="self-ip" id="selfSub">Detecting IP...</div>
         </div>
-        <button class="btn btn-sm" id="btnRename" title="Change display name">Edit</button>
+        <button class="btn btn-sm" id="btnRename">Edit</button>
       </div>
-
       <div class="side-actions">
         <button class="btn" id="btnRadar">LAN Radar</button>
         <button class="btn" id="btnBroadcast">Broadcast</button>
       </div>
-
       <div class="search-row">
         <input class="input" id="searchInput" placeholder="Filter PC or IP..." />
-        <button class="btn btn-sm" id="btnAddIp" title="Add peer by IP address">+ IP</button>
+        <button class="btn btn-sm" id="btnAddIp">+ IP</button>
       </div>
-
       <div class="peer-list" id="peerList"></div>
-
       <div class="side-foot">
-        <span id="portHint">UDP 41234 • TCP 41235</span>
-        <button class="btn btn-sm" id="btnQuit" title="Quit NexusLAN">Quit</button>
+        <span>UDP 41234 • TCP 41235</span>
+        <button class="btn btn-sm" id="btnQuit">Quit</button>
       </div>
     </aside>
 
-    <!-- Chat Area -->
     <section class="chat-panel">
       <div class="screen-banner" id="screenBanner">
         <span id="screenBannerText">Incoming screen share</span>
@@ -749,31 +379,36 @@
 <div class="modal-bg" id="screenModal">
   <div class="modal">
     <div class="modal-head">
-      <span id="screenModalTitle">LAN Screen Share</span>
-      <div style="display:flex;gap:6px;align-items:center;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="screenModalTitle">LAN Screen Share</span>
+        <span class="status-pill" id="rtcStatus" style="display:none;">Idle</span>
+      </div>
+      <div class="modal-tools">
+        <button class="btn btn-sm" id="btnRemoteCtrl" style="display:none;">Remote Control: OFF</button>
         <button class="btn btn-sm" id="btnToggleDraw" style="display:none;">Annotate: Off</button>
         <button class="btn btn-sm" id="btnClearDraw" style="display:none;">Clear</button>
-        <button class="btn btn-sm" id="btnStopScreen" style="display:none;background:#dc2626;border-color:#dc2626;color:#fff;">Stop</button>
-        <button class="btn btn-sm" data-close="screenModal">Close</button>
+        <button class="btn btn-sm" id="btnExpandWin" style="display:none;">Full Size</button>
+        <button class="btn btn-sm btn-danger" id="btnStopScreen" style="display:none;">Stop</button>
+        <button class="btn btn-sm" id="btnCloseScreen">Close</button>
       </div>
     </div>
     <div class="modal-body">
       <div id="sourcePicker">
-        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Select a screen or window to share directly over LAN:</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Select a full screen (recommended for Remote Control) or window to share over LAN:</div>
         <div class="source-grid" id="sourceGrid"></div>
       </div>
-      <div class="stage" id="screenStage">
+      <div class="stage" id="screenStage" tabindex="0">
         <video id="screenVideo" autoplay playsinline muted></video>
         <canvas id="annotCanvas"></canvas>
       </div>
-      <div style="font-size:11px;color:var(--muted);">
-        Direct peer-to-peer WebRTC over LAN (no internet). Drawing annotations sync live to both screens. OS-level remote mouse click/move requires adding a native Windows helper later.
+      <div id="screenHint" style="font-size:11px;color:var(--muted);">
+        Direct LAN WebRTC (no internet). To allow remote mouse &amp; keyboard control, the sharer clicks <b>Remote Control: OFF &rarr; ON</b> in the toolbar above.
       </div>
     </div>
   </div>
 </div>
 
-<!-- Broadcast / Rename / Add IP Simple Modal -->
+<!-- Prompt Modal -->
 <div class="modal-bg" id="promptModal">
   <div class="modal" style="max-width:420px;">
     <div class="modal-head">
@@ -802,55 +437,49 @@ let peers = [];
 let selectedIp = null;
 let unread = {};
 let messagesByPeer = loadMessages();
-let fileCards = {}; // transferId -> { peerIp, fileName, size, direction, status, progress, speedBps, savePath }
+let fileCards = {};
 let promptCallback = null;
+let isCompactWin = false;
 
-// WebRTC Screen Share State
+// Screen Share & Remote Control State
 let rtcPc = null;
+let controlChannel = null;
 let localStream = null;
 let screenPeerIp = null;
-let pendingOffer = null;
+let screenRole = null; // 'host' | 'viewer' | null
+let pendingInvite = null;
+let pendingRemoteIce = [];
+let hostControlAllowed = false;
+let viewerControlActive = true;
 let drawEnabled = false;
 let drawing = false;
 let lastPt = null;
+let lastMoveSent = 0;
 
 function loadMessages() {
-  try {
-    return JSON.parse(localStorage.getItem('nexuslan_history_v1') || '{}');
-  } catch {
-    return {};
-  }
+  try { return JSON.parse(localStorage.getItem('nexuslan_history_v1') || '{}'); } catch { return {}; }
 }
-
 function saveMessages() {
-  try {
-    localStorage.setItem('nexuslan_history_v1', JSON.stringify(messagesByPeer));
-  } catch {
-    // ignore quota error
-  }
+  try { localStorage.setItem('nexuslan_history_v1', JSON.stringify(messagesByPeer)); } catch {}
 }
-
 function toast(text) {
   const el = document.getElementById('toast');
   el.textContent = text;
   el.classList.add('show');
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.remove('show'), 2800);
+  el._t = setTimeout(() => el.classList.remove('show'), 3000);
 }
-
 function initials(name) {
   const parts = String(name || '?').trim().split(/[\s-_]+/);
   return ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase() || '?';
 }
-
 function formatSize(bytes) {
   if (!bytes) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB'];
   let v = bytes, i = 0;
   while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-  return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+  return `${v.toFixed(i === 0 ? 0 : 1)}${units[i]}`;
 }
-
 function formatTime(ts) {
   return new Date(ts || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
@@ -860,645 +489,23 @@ function addMessage(peerIp, entry) {
   messagesByPeer[peerIp].push(entry);
   if (messagesByPeer[peerIp].length > 300) messagesByPeer[peerIp].shift();
   saveMessages();
-  if (peerIp === selectedIp) {
-    renderMessages();
-  } else if (entry.direction === 'in') {
-    unread[peerIp] = (unread[peerIp] || 0) + 1;
-    renderPeers();
-  }
+  if (peerIp === selectedIp) renderMessages();
+  else if (entry.direction === 'in') { unread[peerIp] = (unread[peerIp] || 0) + 1; renderPeers(); }
 }
 
 function renderSelf() {
   document.getElementById('selfName').textContent = selfInfo.name;
   document.getElementById('selfSub').textContent = selfInfo.ip;
-  document.getElementById('selfIpPill').textContent = `IP: ${selfInfo.ip}`;
-}
-
-function renderPeers() {
-  const q = document.getElementById('searchInput').value.trim().toLowerCase();
-  const filtered = peers.filter((p) => !q || p.name.toLowerCase().includes(q) || p.ip.includes(q));
-  const onlineNum = peers.filter((p) => p.online).length;
-  document.getElementById('onlineCount').textContent = `${onlineNum} PC Online`;
+  document.getElementById('selfIpPill').textContent = `IP: ${selfInfo.ip}`; }  function renderPeers() { const q = document.getElementById('searchInput').value.trim().toLowerCase(); const filtered = peers.filter((p) => !q \vert{}\vert{} p.name.toLowerCase().includes(q) \vert{}\vert{} p.ip.includes(q)); document.getElementById('onlineCount').textContent = `${peers.filter((p) => p.online).length} PC Online`;
 
   const list = document.getElementById('peerList');
   list.innerHTML = '';
   if (!filtered.length) {
     const empty = document.createElement('div');
     empty.className = 'empty-peers';
-    empty.textContent = peers.length
-      ? 'No matching PC found.'
-      : 'No other PCs detected yet. Open NexusLAN.exe on another PC on the same Wi-Fi/LAN, or click + IP.';
+    empty.textContent = peers.length ? 'No matching PC found.' : 'No other PCs detected yet. Open NexusLAN on another PC on the same LAN, or click + IP.';
     list.appendChild(empty);
   } else {
     for (const p of filtered) {
       const row = document.createElement('div');
-      row.className = `peer-item ${p.ip === selectedIp ? 'active' : ''}`;
-      row.onclick = () => selectPeer(p.ip);
-
-      const av = document.createElement('div');
-      av.className = `avatar ${p.online ? '' : 'offline'}`;
-      av.textContent = initials(p.name);
-      const sd = document.createElement('span');
-      sd.className = 'status-dot';
-      av.appendChild(sd);
-
-      const info = document.createElement('div');
-      info.className = 'peer-info';
-      const nm = document.createElement('div');
-      nm.className = 'peer-name';
-      nm.textContent = p.name;
-      const sub = document.createElement('div');
-      sub.className = 'peer-sub';
-      sub.textContent = `${p.ip}${p.pingMs ? ` • ${p.pingMs}ms` : ''}${p.online ? '' : ' (offline)'}`;
-      info.appendChild(nm);
-      info.appendChild(sub);
-
-      row.appendChild(av);
-      row.appendChild(info);
-
-      if (unread[p.ip]) {
-        const b = document.createElement('div');
-        b.className = 'badge';
-        b.textContent = unread[p.ip];
-        row.appendChild(b);
-      }
-      list.appendChild(row);
-    }
-  }
-
-  // Update compact view dropdown
-  const sel = document.getElementById('compactSelect');
-  sel.innerHTML = '';
-  if (!peers.length) {
-    const opt = document.createElement('option');
-    opt.value = '';
-    opt.textContent = 'No PCs online';
-    sel.appendChild(opt);
-  } else {
-    for (const p of peers) {
-      const opt = document.createElement('option');
-      opt.value = p.ip;
-      opt.textContent = `${p.name} (${p.ip})`;
-      if (p.ip === selectedIp) opt.selected = true;
-      sel.appendChild(opt);
-    }
-  }
-}
-
-function selectPeer(ip) {
-  selectedIp = ip;
-  delete unread[ip];
-  const p = peers.find((x) => x.ip === ip);
-  document.getElementById('chatAvatar').textContent = p ? initials(p.name) : '--';
-  document.getElementById('chatName').textContent = p ? p.name : 'No PC selected';
-  document.getElementById('chatSub').textContent = p
-    ? `${p.ip}${p.pingMs ? ` • Ping ${p.pingMs}ms` : ''} • Local LAN`
-    : 'Waiting for LAN peers...';
-  renderPeers();
-  renderMessages();
-}
-
-function renderMessages() {
-  const box = document.getElementById('messages');
-  box.innerHTML = '';
-  if (!selectedIp) {
-    const e = document.createElement('div');
-    e.className = 'empty-chat';
-    e.innerHTML = '<h3>Welcome to NexusLAN</h3>Run this same <b>NexusLAN.exe</b> on another PC on your Wi-Fi or Ethernet network. Discovered PCs appear automatically on the left — or click <b>+ IP</b> to connect directly.';
-    box.appendChild(e);
-    return;
-  }
-
-  const arr = messagesByPeer[selectedIp] || [];
-  if (!arr.length) {
-    const e = document.createElement('div');
-    e.className = 'empty-chat';
-    e.textContent = 'No messages yet. Say hello, send a file, or start Screen Share.';
-    box.appendChild(e);
-    return;
-  }
-
-  for (const m of arr) {
-    const div = document.createElement('div');
-    div.className = `msg ${m.direction === 'out' ? 'out' : 'in'} ${m.type === 'broadcast' ? 'broadcast' : ''}`;
-
-    if (m.kind === 'file') {
-      const fc = fileCards[m.transferId] || m;
-      const card = document.createElement('div');
-      card.className = 'file-card';
-      const fn = document.createElement('div');
-      fn.className = 'file-name';
-      fn.textContent = fc.fileName;
-      const fs = document.createElement('div');
-      fs.className = 'file-size';
-      fs.textContent = `${fc.direction === 'out' ? 'Sending' : 'Incoming'} • ${formatSize(fc.size)}`;
-      card.appendChild(fn);
-      card.appendChild(fs);
-
-      const pw = document.createElement('div');
-      pw.className = 'progress-wrap';
-      const pb = document.createElement('div');
-      pb.className = 'progress-bar';
-      pb.style.width = `${fc.progress || (fc.status === 'completed' ? 100 : 0)}%`;
-      pw.appendChild(pb);
-      card.appendChild(pw);
-
-      const foot = document.createElement('div');
-      foot.className = 'file-foot';
-      const st = document.createElement('span');
-      const speedTxt = fc.speedBps && fc.status === 'transferring' ? ` (${formatSize(fc.speedBps)}/s)` : '';
-      st.textContent = `${(fc.status || 'waiting').toUpperCase()}${speedTxt}`;
-      foot.appendChild(st);
-
-      const btns = document.createElement('div');
-      btns.style.display = 'flex';
-      btns.style.gap = '4px';
-      if (fc.status === 'offered' && fc.direction === 'in') {
-        const bA = document.createElement('button');
-        bA.className = 'btn btn-sm btn-primary';
-        bA.textContent = 'Accept';
-        bA.onclick = async () => {
-          const r = await api.acceptFile(m.transferId);
-          if (r.ok) {
-            fc.savePath = r.savePath;
-            fc.status = 'waiting';
-            renderMessages();
-          } else if (r.error) toast(r.error);
-        };
-        const bR = document.createElement('button');
-        bR.className = 'btn btn-sm';
-        bR.textContent = 'Decline';
-        bR.onclick = async () => {
-          await api.rejectFile(m.transferId);
-          fc.status = 'rejected';
-          renderMessages();
-        };
-        btns.appendChild(bA);
-        btns.appendChild(bR);
-      } else if (fc.status === 'transferring' || fc.status === 'waiting') {
-        const bC = document.createElement('button');
-        bC.className = 'btn btn-sm';
-        bC.textContent = 'Cancel';
-        bC.onclick = () => api.cancelFile(m.transferId);
-        btns.appendChild(bC);
-      } else if (fc.status === 'completed' && fc.savePath) {
-        const bS = document.createElement('button');
-        bS.className = 'btn btn-sm';
-        bS.textContent = 'Open Folder';
-        bS.onclick = () => api.showInFolder(fc.savePath);
-        btns.appendChild(bS);
-      }
-      foot.appendChild(btns);
-      card.appendChild(foot);
-      div.appendChild(card);
-    } else {
-      if (m.type === 'broadcast') {
-        const tag = document.createElement('div');
-        tag.className = 'msg-tag';
-        tag.textContent = 'LAN BROADCAST';
-        div.appendChild(tag);
-      }
-      const txt = document.createElement('div');
-      txt.textContent = m.text;
-      div.appendChild(txt);
-    }
-
-    const meta = document.createElement('div');
-    meta.className = 'msg-meta';
-    meta.textContent = formatTime(m.ts);
-    div.appendChild(meta);
-    box.appendChild(div);
-  }
-  box.scrollTop = box.scrollHeight;
-}
-
-function renderRadar() {
-  const r = document.getElementById('radarCanvas');
-  r.innerHTML = '';
-  const online = peers.filter((p) => p.online);
-  document.getElementById('radarSummary').textContent = `${online.length} PC(s) online on your LAN subnet`;
-  online.forEach((p, i) => {
-    const angle = (i / Math.max(1, online.length)) * Math.PI * 2 + 0.5;
-    const dist = 30 + (i % 3) * 18;
-    const dot = document.createElement('div');
-    dot.className = 'radar-node';
-    dot.title = `${p.name} (${p.ip})`;
-    dot.style.left = `${50 + Math.cos(angle) * dist}%`;
-    dot.style.top = `${50 + Math.sin(angle) * dist}%`;
-    r.appendChild(dot);
-  });
-}
-
-function openPrompt(title, label, defaultVal, placeholder, cb) {
-  document.getElementById('promptTitle').textContent = title;
-  document.getElementById('promptLabel').textContent = label;
-  const inp = document.getElementById('promptInput');
-  inp.value = defaultVal || '';
-  inp.placeholder = placeholder || '';
-  promptCallback = cb;
-  document.getElementById('promptModal').classList.add('show');
-  setTimeout(() => inp.focus(), 50);
-}
-
-// ---------- SCREEN SHARE (WebRTC over LAN) ----------
-function resetScreenModal() {
-  if (localStream) {
-    localStream.getTracks().forEach((t) => t.stop());
-    localStream = null;
-  }
-  if (rtcPc) {
-    rtcPc.close();
-    rtcPc = null;
-  }
-  const v = document.getElementById('screenVideo');
-  v.srcObject = null;
-  document.getElementById('screenStage').classList.remove('show');
-  document.getElementById('sourcePicker').style.display = 'none';
-  document.getElementById('btnStopScreen').style.display = 'none';
-  document.getElementById('btnToggleDraw').style.display = 'none';
-  document.getElementById('btnClearDraw').style.display = 'none';
-  drawEnabled = false;
-  clearCanvas();
-}
-
-function stopScreenShare(notifyPeer = true) {
-  if (notifyPeer && screenPeerIp) {
-    api.sendSignal({ toIp: screenPeerIp, kind: 'rtc-stop', data: {} });
-  }
-  resetScreenModal();
-  screenPeerIp = null;
-  document.getElementById('screenModal').classList.remove('show');
-}
-
-function setupPeerConnection(peerIp) {
-  const pc = new RTCPeerConnection({ iceServers: [] });
-  pc.onicecandidate = (e) => {
-    if (e.candidate) {
-      api.sendSignal({ toIp: peerIp, kind: 'rtc-ice', data: e.candidate });
-    }
-  };
-  pc.ontrack = (e) => {
-    const v = document.getElementById('screenVideo');
-    v.srcObject = e.streams[0];
-    document.getElementById('sourcePicker').style.display = 'none';
-    document.getElementById('screenStage').classList.add('show');
-    document.getElementById('btnStopScreen').style.display = 'inline-flex';
-    document.getElementById('btnToggleDraw').style.display = 'inline-flex';
-    document.getElementById('btnClearDraw').style.display = 'inline-flex';
-    resizeCanvas();
-  };
-  pc.onconnectionstatechange = () => {
-    if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) {
-      stopScreenShare(false);
-    }
-  };
-  return pc;
-}
-
-async function openSharePicker() {
-  if (!selectedIp) return toast('Select an online PC first.');
-  document.getElementById('screenModalTitle').textContent = 'Share Your Screen over LAN';
-  document.getElementById('sourcePicker').style.display = 'block';
-  document.getElementById('screenStage').classList.remove('show');
-  const grid = document.getElementById('sourceGrid');
-  grid.innerHTML = 'Loading screens...';
-  document.getElementById('screenModal').classList.add('show');
-
-  const sources = await api.getScreenSources();
-  grid.innerHTML = '';
-  for (const s of sources) {
-    const card = document.createElement('div');
-    card.className = 'source-card';
-    const img = document.createElement('img');
-    img.src = s.thumbnail;
-    const nm = document.createElement('div');
-    nm.textContent = s.name;
-    card.appendChild(img);
-    card.appendChild(nm);
-    card.onclick = () => startSharingSource(s.id, selectedIp);
-    grid.appendChild(card);
-  }
-}
-
-async function startSharingSource(sourceId, targetIp) {
-  try {
-    await api.setScreenSource(sourceId);
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-    screenPeerIp = targetIp;
-    localStream = stream;
-    rtcPc = setupPeerConnection(targetIp);
-    stream.getTracks().forEach((t) => {
-      rtcPc.addTrack(t, stream);
-      t.onended = () => stopScreenShare(true);
-    });
-
-    const v = document.getElementById('screenVideo');
-    v.srcObject = stream;
-    document.getElementById('sourcePicker').style.display = 'none';
-    document.getElementById('screenStage').classList.add('show');
-    document.getElementById('btnStopScreen').style.display = 'inline-flex';
-    document.getElementById('btnToggleDraw').style.display = 'inline-flex';
-    document.getElementById('btnClearDraw').style.display = 'inline-flex';
-    document.getElementById('screenModalTitle').textContent = 'Sharing Screen Live';
-    resizeCanvas();
-
-    const offer = await rtcPc.createOffer();
-    await rtcPc.setLocalDescription(offer);
-    await api.sendSignal({ toIp: targetIp, kind: 'rtc-offer', data: offer });
-  } catch (err) {
-    toast(`Screen share error: ${err.message}`);
-    resetScreenModal();
-  }
-}
-
-// Annotation Canvas
-const canvas = document.getElementById('annotCanvas');
-const ctx = canvas.getContext('2d');
-function resizeCanvas() {
-  const rect = canvas.getBoundingClientRect();
-  canvas.width = Math.max(1, rect.width);
-  canvas.height = Math.max(1, rect.height);
-}
-function clearCanvas() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-}
-function drawSegment(x1, y1, x2, y2, color) {
-  ctx.strokeStyle = color || '#ef4444';
-  ctx.lineWidth = 3;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x1 * canvas.width, y1 * canvas.height);
-  ctx.lineTo(x2 * canvas.width, y2 * canvas.height);
-  ctx.stroke();
-}
-canvas.addEventListener('pointerdown', (e) => {
-  if (!drawEnabled) return;
-  drawing = true;
-  const r = canvas.getBoundingClientRect();
-  lastPt = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
-});
-canvas.addEventListener('pointermove', (e) => {
-  if (!drawing || !lastPt) return;
-  const r = canvas.getBoundingClientRect();
-  const pt = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
-  drawSegment(lastPt.x, lastPt.y, pt.x, pt.y, '#ef4444');
-  if (screenPeerIp) {
-    api.sendSignal({ toIp: screenPeerIp, kind: 'annot', data: { x1: lastPt.x, y1: lastPt.y, x2: pt.x, y2: pt.y, color: '#ef4444' } });
-  }
-  lastPt = pt;
-});
-window.addEventListener('pointerup', () => { drawing = false; lastPt = null; });
-window.addEventListener('resize', resizeCanvas);
-
-// ---------- EVENT WIRING ----------
-document.getElementById('btnMin').onclick = () => api.winMinimize();
-document.getElementById('btnCompact').onclick = () => api.winToggleCompact();
-document.getElementById('btnPin').onclick = () => api.winTogglePin();
-document.getElementById('btnClose').onclick = () => api.winClose();
-document.getElementById('btnQuit').onclick = () => api.winQuit();
-document.getElementById('titlebar').ondblclick = (e) => {
-  if (e.target.closest('.win-controls')) return;
-  api.winToggleMaximize();
-};
-
-document.getElementById('compactSelect').onchange = (e) => {
-  if (e.target.value) selectPeer(e.target.value);
-};
-document.getElementById('searchInput').oninput = renderPeers;
-
-document.getElementById('btnRename').onclick = () => {
-  openPrompt('Set Display Name', 'Name shown to other PCs on your LAN:', selfInfo.name, 'e.g. Office-PC', async (val) => {
-    if (!val.trim()) return;
-    selfInfo = await api.setDisplayName(val.trim());
-    renderSelf();
-  });
-};
-
-document.getElementById('btnAddIp').onclick = () => {
-  openPrompt('Add Peer by IP', 'Use this if your router blocks automatic discovery:', '', 'e.g. 192.168.1.25', async (val) => {
-    const r = await api.addPeerByIp(val.trim());
-    if (r.ok) {
-      toast(`Connected to ${r.ip}`);
-      selectPeer(r.ip);
-    } else {
-      toast(r.error || 'Could not reach peer');
-    }
-  });
-};
-
-document.getElementById('btnBroadcast').onclick = () => {
-  openPrompt('LAN-Wide Broadcast', 'Send an announcement to all online PCs:', '', 'Type broadcast message...', async (val) => {
-    if (!val.trim()) return;
-    const r = await api.sendBroadcast(val.trim());
-    toast(`Broadcast sent to ${r.delivered}/${r.total} online PC(s)`);
-    for (const p of peers.filter((x) => x.online)) {
-      addMessage(p.ip, { ...r.message, direction: 'out' });
-    }
-  });
-};
-
-document.getElementById('btnRadar').onclick = () => {
-  renderRadar();
-  document.getElementById('radarModal').classList.add('show');
-  api.refreshDiscovery();
-};
-document.getElementById('btnRescan').onclick = () => {
-  api.refreshDiscovery();
-  toast('Rescanning local subnet...');
-};
-
-document.getElementById('promptConfirm').onclick = () => {
-  const val = document.getElementById('promptInput').value;
-  document.getElementById('promptModal').classList.remove('show');
-  if (promptCallback) promptCallback(val);
-  promptCallback = null;
-};
-document.getElementById('promptInput').onkeydown = (e) => {
-  if (e.key === 'Enter') document.getElementById('promptConfirm').click();
-};
-
-document.querySelectorAll('[data-close]').forEach((b) => {
-  b.onclick = () => document.getElementById(b.dataset.close).classList.remove('show');
-});
-
-document.getElementById('btnScreen').onclick = openSharePicker;
-document.getElementById('btnStopScreen').onclick = () => stopScreenShare(true);
-document.getElementById('btnToggleDraw').onclick = () => {
-  drawEnabled = !drawEnabled;
-  document.getElementById('btnToggleDraw').textContent = `Annotate: ${drawEnabled ? 'On' : 'Off'}`;
-};
-document.getElementById('btnClearDraw').onclick = () => {
-  clearCanvas();
-  if (screenPeerIp) api.sendSignal({ toIp: screenPeerIp, kind: 'annot-clear', data: {} });
-};
-
-document.getElementById('btnAcceptScreen').onclick = async () => {
-  if (!pendingOffer) return;
-  const { fromIp, fromName, offer } = pendingOffer;
-  pendingOffer = null;
-  document.getElementById('screenBanner').classList.remove('show');
-  screenPeerIp = fromIp;
-  document.getElementById('screenModalTitle').textContent = `Viewing ${fromName}'s Screen`;
-  document.getElementById('screenModal').classList.add('show');
-
-  rtcPc = setupPeerConnection(fromIp);
-  await rtcPc.setRemoteDescription(offer);
-  const answer = await rtcPc.createAnswer();
-  await rtcPc.setLocalDescription(answer);
-  await api.sendSignal({ toIp: fromIp, kind: 'rtc-answer', data: answer });
-};
-document.getElementById('btnDeclineScreen').onclick = () => {
-  if (pendingOffer) api.sendSignal({ toIp: pendingOffer.fromIp, kind: 'rtc-stop', data: {} });
-  pendingOffer = null;
-  document.getElementById('screenBanner').classList.remove('show');
-};
-
-document.getElementById('btnFile').onclick = async () => {
-  if (!selectedIp) return toast('Select an online PC first.');
-  const r = await api.pickAndSendFile(selectedIp);
-  if (r.canceled) return;
-  if (!r.ok) return toast(r.error || 'Could not send file');
-  const card = {
-    kind: 'file',
-    transferId: r.transferId,
-    fileName: r.fileName,
-    size: r.size,
-    direction: 'out',
-    status: 'waiting',
-    progress: 0,
-    ts: Date.now()
-  };
-  fileCards[r.transferId] = card;
-  addMessage(selectedIp, card);
-};
-
-async function sendCurrentMessage() {
-  if (!selectedIp) return toast('Select an online PC first.');
-  const inp = document.getElementById('msgInput');
-  const text = inp.value.trim();
-  if (!text) return;
-  inp.value = '';
-  const r = await api.sendMessage({ toIp: selectedIp, text });
-  if (r.ok) {
-    addMessage(selectedIp, r.message);
-  } else {
-    toast(`Send failed: ${r.error}`);
-    inp.value = text;
-  }
-}
-document.getElementById('btnSend').onclick = sendCurrentMessage;
-document.getElementById('msgInput').onkeydown = (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    sendCurrentMessage();
-  }
-};
-
-// Emoji picker
-const emojiPop = document.getElementById('emojiPop');
-EMOJIS.forEach((em) => {
-  const b = document.createElement('button');
-  b.className = 'emoji-btn';
-  b.textContent = em;
-  b.onclick = () => {
-    document.getElementById('msgInput').value += em;
-    document.getElementById('msgInput').focus();
-    emojiPop.classList.remove('show');
-  };
-  emojiPop.appendChild(b);
-});
-document.getElementById('btnEmoji').onclick = (e) => {
-  e.stopPropagation();
-  emojiPop.classList.toggle('show');
-};
-document.addEventListener('click', () => emojiPop.classList.remove('show'));
-
-// ---------- IPC SUBSCRIPTIONS ----------
-api.on('win:state', (st) => {
-  document.body.classList.toggle('compact', !!st.compact);
-  document.getElementById('btnPin').classList.toggle('active', !!st.pinned);
-  document.getElementById('btnCompact').classList.toggle('active', !!st.compact);
-});
-
-api.on('peers:update', (list) => {
-  peers = list;
-  if (!selectedIp && peers.length) selectPeer(peers[0].ip);
-  else if (selectedIp) {
-    const cur = peers.find((p) => p.ip === selectedIp);
-    if (cur) {
-      document.getElementById('chatName').textContent = cur.name;
-      document.getElementById('chatSub').textContent = `${cur.ip}${cur.pingMs ? ` • Ping ${cur.pingMs}ms` : ''}${cur.online ? ' • Local LAN' : ' • Offline'}`;
-    }
-  }
-  renderPeers();
-  if (document.getElementById('radarModal').classList.contains('show')) renderRadar();
-});
-
-api.on('chat:message', (msg) => {
-  addMessage(msg.fromIp, msg);
-});
-
-api.on('file:offer', (offer) => {
-  const card = {
-    kind: 'file',
-    transferId: offer.transferId,
-    fileName: offer.fileName,
-    size: offer.size,
-    direction: 'in',
-    status: 'offered',
-    progress: 0,
-    ts: offer.ts
-  };
-  fileCards[offer.transferId] = card;
-  addMessage(offer.fromIp, card);
-});
-
-api.on('file:progress', ({ transferId, sent, total, speedBps }) => {
-  const fc = fileCards[transferId];
-  if (!fc) return;
-  fc.status = 'transferring';
-  fc.progress = total ? Math.min(100, Math.round((sent / total) * 100)) : 100;
-  fc.speedBps = speedBps;
-  renderMessages();
-});
-
-api.on('file:status', ({ transferId, status, savePath, error }) => {
-  const fc = fileCards[transferId];
-  if (!fc) return;
-  fc.status = status;
-  if (savePath) fc.savePath = savePath;
-  if (status === 'completed') fc.progress = 100;
-  if (error) toast(`File transfer error: ${error}`);
-  renderMessages();
-});
-
-api.on('rtc:signal', async ({ fromIp, fromName, kind, data }) => {
-  if (kind === 'rtc-offer') {
-    pendingOffer = { fromIp, fromName, offer: data };
-    document.getElementById('screenBannerText').textContent = `${fromName} (${fromIp}) is sharing their screen`;
-    document.getElementById('screenBanner').classList.add('show');
-  } else if (kind === 'rtc-answer' && rtcPc) {
-    await rtcPc.setRemoteDescription(data);
-  } else if (kind === 'rtc-ice' && rtcPc) {
-    try { await rtcPc.addIceCandidate(data); } catch {}
-  } else if (kind === 'rtc-stop') {
-    stopScreenShare(false);
-    toast('Screen share ended.');
-  } else if (kind === 'annot') {
-    drawSegment(data.x1, data.y1, data.x2, data.y2, data.color);
-  } else if (kind === 'annot-clear') {
-    clearCanvas();
-  }
-});
-
-// Boot
-(async () => {
-  selfInfo = await api.getSelfInfo();
-  renderSelf();
-  peers = await api.getPeers();
-  renderPeers();
-  renderMessages();
-})();
-</script>
-</body>
-</html>
+      row.className = `peer-item ${p.ip === selectedIp ? 'active' : ''}`; row.onclick = () => selectPeer(p.ip); const av = document.createElement('div'); av.className = `avatar ${p
