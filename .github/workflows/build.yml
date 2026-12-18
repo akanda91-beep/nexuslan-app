@@ -1,4 +1,4 @@
-name: Build Portable EXE
+name: Build NexusLAN EXE
 on: [workflow_dispatch, push]
 
 jobs:
@@ -13,5 +13,5 @@ jobs:
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with:
-          name: NexusLAN-Portable
+          name: NexusLAN-Setup
           path: dist/*.exe
