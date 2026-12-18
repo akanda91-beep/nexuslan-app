@@ -1,0 +1,24 @@
+{
+  "name": "nexuslan",
+  "version": "1.0.0",
+  "description": "NexusLAN Desktop Messenger",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.nexuslan.app",
+    "productName": "NexusLAN",
+    "win": {
+      "target": "portable"
+    }
+  },
+  "allowScripts": {
+    "electron@33.4.11": true
+  }
+}

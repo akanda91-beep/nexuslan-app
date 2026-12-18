@@ -1,0 +1,2371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NexusLAN — Desktop LAN Messenger</title>
+  <style>
+    /* =========================================================
+       1. DESIGN TOKENS & RESET (ZERO EXTERNAL DEPENDENCIES)
+       ========================================================= */
+    :root {
+      --bg-desktop: #060913;
+      --bg-window: rgba(13, 18, 30, 0.88);
+      --bg-sidebar: rgba(9, 13, 23, 0.78);
+      --bg-panel: rgba(17, 24, 39, 0.85);
+      --bg-input: rgba(7, 10, 18, 0.85);
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --accent-cyan: #22d3ee;
+      --accent-indigo: #6366f1;
+      --accent-emerald: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-rose: #f43f5e;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --taskbar-h: 48px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--text-main);
+      background:
+        radial-gradient(circle at 18% 18%, rgba(99, 102, 241, 0.22), transparent 40%),
+        radial-gradient(circle at 82% 78%, rgba(34, 211, 238, 0.16), transparent 42%),
+        radial-gradient(circle at 50% 50%, #0b1120 0%, #05070e 100%);
+      user-select: none;
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.38); }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: transparent;
+    }
+
+    .hidden { display: none !important; }
+
+    /* =========================================================
+       2. DESKTOP ENVIRONMENT & BACKGROUND MULTITASKING APPS
+       ========================================================= */
+    .desktop-env {
+      position: relative;
+      width: 100vw;
+      height: calc(100vh - var(--taskbar-h));
+      overflow: hidden;
+    }
+
+    .bg-app-window {
+      position: absolute;
+      inset: 14px;
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 5;
+      transition: opacity 0.2s ease;
+    }
+
+    .bg-app-header {
+      height: 40px;
+      padding: 0 14px;
+      background: rgba(8, 12, 22, 0.85);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .bg-app-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .bg-app-body {
+      flex: 1;
+      overflow: auto;
+      padding: 16px;
+      user-select: text;
+    }
+
+    /* Mock Excel Sheet */
+    .excel-toolbar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .excel-pill {
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: #6ee7b7;
+      font-size: 11px;
+      font-family: var(--font-mono);
+    }
+    .excel-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      font-family: var(--font-mono);
+    }
+    .excel-table th, .excel-table td {
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 8px 10px;
+      text-align: left;
+    }
+    .excel-table th {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .excel-table td[contenteditable="true"]:focus {
+      outline: 2px solid var(--accent-emerald);
+      background: rgba(16, 185, 129, 0.1);
+    }
+
+    /* Mock Browser */
+    .browser-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(6, 9, 19, 0.8);
+      border: 1px solid var(--border-subtle);
+      font-size: 12px;
+      font-family: var(--font-mono);
+      color: var(--accent-cyan);
+    }
+    .browser-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .browser-card {
+      padding: 16px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+    }
+    .browser-card h4 { font-size: 14px; margin-bottom: 6px; color: #fff; }
+    .browser-card p { font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+
+    /* Mock Code Editor */
+    .code-editor-pre {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.65;
+      color: #cbd5e1;
+      background: rgba(6, 9, 19, 0.75);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 16px;
+      white-space: pre-wrap;
+    }
+    .tok-kw { color: #c084fc; }
+    .tok-fn { color: #38bdf8; }
+    .tok-str { color: #34d399; }
+    .tok-cm { color: #64748b; }
+
+    /* =========================================================
+       3. NEXUSLAN MAIN WINDOW (FULL & COMPACT MODES)
+       ========================================================= */
+    #nexus-window {
+      position: absolute;
+      inset: 12px;
+      background: var(--bg-window);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 30;
+      transition: width 0.25s ease, height 0.25s ease, border-radius 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    #nexus-window.compact {
+      inset: auto;
+      width: 360px;
+      height: 520px;
+      right: 16px;
+      bottom: 14px;
+      border-radius: 16px;
+      box-shadow: 0 22px 65px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(34, 211, 238, 0.22);
+    }
+
+    #nexus-window.pinned {
+      z-index: 60;
+      box-shadow: 0 22px 65px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(34, 211, 238, 0.55);
+    }
+
+    #nexus-window.minimized {
+      display: none !important;
+    }
+
+    /* Title Bar */
+    .titlebar {
+      height: 44px;
+      padding: 0 12px 0 14px;
+      background: rgba(7, 10, 18, 0.92);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    #nexus-window.compact .titlebar {
+      cursor: grab;
+    }
+    #nexus-window.compact .titlebar:active {
+      cursor: grabbing;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--accent-indigo), var(--accent-cyan));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+    }
+
+    .brand-name {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+    .brand-name span { color: var(--accent-cyan); }
+
+    .lan-telemetry {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+    }
+    .telemetry-pill {
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .telemetry-pill.online {
+      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(16, 185, 129, 0.28);
+      color: #6ee7b7;
+    }
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-emerald);
+      box-shadow: 0 0 8px var(--accent-emerald);
+      animation: pulse 2s infinite;
+    }
+
+    /* Compact Header Controls */
+    .compact-controls {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      min-width: 0;
+    }
+    #nexus-window.compact .compact-controls {
+      display: flex;
+    }
+    #nexus-window.compact .lan-telemetry,
+    #nexus-window.compact .brand-name {
+      display: none;
+    }
+
+    .compact-peer-select {
+      flex: 1;
+      min-width: 0;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 12px;
+      color: #fff;
+      outline: none;
+    }
+
+    .pin-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      transition: all 0.15s ease;
+    }
+    .pin-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+    }
+    .pin-btn.active {
+      background: rgba(34, 211, 238, 0.18);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(34, 211, 238, 0.4);
+    }
+
+    /* Exact Minimalist Window Controls (Top-Right) */
+    .window-controls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .win-btn {
+      width: 34px;
+      height: 28px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #94a3b8;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .win-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: #f8fafc;
+    }
+    .win-btn.close:hover {
+      background: rgba(244, 63, 94, 0.85);
+      color: #fff;
+    }
+
+    /* =========================================================
+       4. MAIN WORKSPACE (SIDEBAR + CHAT)
+       ========================================================= */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 290px;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    #nexus-window.compact .sidebar {
+      display: none;
+    }
+
+    .sidebar-top {
+      padding: 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sidebar-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .tool-btn {
+      flex: 1;
+      padding: 7px 8px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .tool-btn:hover {
+      background: rgba(99, 102, 241, 0.18);
+      border-color: rgba(99, 102, 241, 0.4);
+      color: #fff;
+    }
+    .tool-btn.amber:hover {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #fcd34d;
+    }
+
+    .search-box {
+      position: relative;
+    }
+    .search-box svg {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-dim);
+      pointer-events: none;
+    }
+    .search-input {
+      width: 100%;
+      padding: 8px 10px 8px 32px;
+      border-radius: 9px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      font-size: 12px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    .search-input:focus {
+      border-color: rgba(34, 211, 238, 0.5);
+    }
+
+    .peer-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .peer-item {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+    }
+    .peer-item:hover {
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .peer-item.active {
+      background: rgba(99, 102, 241, 0.16);
+      border-color: rgba(99, 102, 241, 0.35);
+    }
+
+    .avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #fff;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .status-dot {
+      position: absolute;
+      right: -2px;
+      bottom: -2px;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 2px solid #0b1120;
+    }
+    .status-online { background: var(--accent-emerald); }
+    .status-away { background: var(--accent-amber); }
+    .status-busy { background: var(--accent-rose); }
+
+    .peer-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .peer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .peer-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .peer-ping {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: #34d399;
+      flex-shrink: 0;
+    }
+    .peer-sub {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--text-dim);
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .unread-pill {
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--accent-cyan);
+      color: #050811;
+      font-size: 10px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* =========================================================
+       5. CHAT AREA
+       ========================================================= */
+    .chat-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      position: relative;
+      background: rgba(6, 9, 19, 0.35);
+    }
+
+    .chat-header {
+      height: 58px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(11, 16, 28, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    #nexus-window.compact .chat-header {
+      height: 44px;
+      padding: 0 10px;
+    }
+
+    .chat-peer-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    #nexus-window.compact .chat-peer-info .avatar,
+    #nexus-window.compact .chat-peer-sub {
+      display: none;
+    }
+
+    .chat-peer-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .chat-peer-sub {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+
+    .chat-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .action-btn {
+      padding: 7px 11px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .action-btn:hover {
+      background: rgba(255, 255, 255, 0.11);
+      border-color: var(--border-strong);
+    }
+    .action-btn.primary {
+      background: rgba(99, 102, 241, 0.22);
+      border-color: rgba(99, 102, 241, 0.45);
+      color: #e0e7ff;
+    }
+    .action-btn.primary:hover {
+      background: rgba(99, 102, 241, 0.35);
+    }
+    #nexus-window.compact .action-btn span {
+      display: none;
+    }
+    #nexus-window.compact .action-btn {
+      padding: 6px;
+    }
+
+    /* Broadcast Banner inside Chat */
+    .broadcast-banner {
+      margin: 10px 14px 0;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+    }
+
+    /* Message Stream */
+    .message-stream {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      user-select: text;
+    }
+    #nexus-window.compact .message-stream {
+      padding: 10px;
+    }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 82%;
+      animation: fadeUp 0.18s ease-out;
+    }
+    .msg-row.me {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+    .msg-row.peer {
+      align-self: flex-start;
+      align-items: flex-start;
+    }
+
+    .msg-bubble {
+      padding: 10px 13px;
+      border-radius: 14px;
+      font-size: 13px;
+      line-height: 1.48;
+      word-break: break-word;
+    }
+    .msg-row.me .msg-bubble {
+      background: linear-gradient(135deg, #4f46e5, #0891b2);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg-row.peer .msg-bubble {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid var(--border-subtle);
+      color: #f1f5f9;
+      border-bottom-left-radius: 4px;
+    }
+    .msg-row.broadcast {
+      align-self: center;
+      max-width: 94%;
+      width: 100%;
+    }
+    .msg-row.broadcast .msg-bubble {
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fef3c7;
+      text-align: center;
+      border-radius: 12px;
+    }
+
+    .msg-time {
+      font-size: 10px;
+      color: var(--text-dim);
+      margin-top: 4px;
+      font-family: var(--font-mono);
+    }
+
+    /* File Transfer Card */
+    .file-card {
+      width: 260px;
+      max-width: 100%;
+      background: rgba(7, 10, 18, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 11px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .file-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .file-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: rgba(34, 211, 238, 0.16);
+      color: var(--accent-cyan);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .file-info {
+      min-width: 0;
+      flex: 1;
+    }
+    .file-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .file-meta {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent-indigo), var(--accent-cyan));
+      transition: width 0.18s linear;
+    }
+    .file-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      font-family: var(--font-mono);
+    }
+    .file-ctrl-btn {
+      padding: 3px 7px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 10px;
+      margin-left: 4px;
+    }
+    .file-ctrl-btn:hover { background: rgba(255, 255, 255, 0.2); }
+    .file-ctrl-btn.danger:hover { background: rgba(244, 63, 94, 0.6); }
+
+    /* Drag & Drop Overlay */
+    .drag-overlay {
+      position: absolute;
+      inset: 12px;
+      border-radius: 14px;
+      border: 2px dashed var(--accent-cyan);
+      background: rgba(6, 10, 20, 0.9);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      z-index: 40;
+      pointer-events: none;
+    }
+
+    /* Input Dock */
+    .input-dock {
+      padding: 10px 14px 12px;
+      border-top: 1px solid var(--border-subtle);
+      background: rgba(10, 14, 24, 0.72);
+      position: relative;
+      flex-shrink: 0;
+    }
+    #nexus-window.compact .input-dock {
+      padding: 8px;
+    }
+
+    .input-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 6px 8px;
+    }
+    .input-bar:focus-within {
+      border-color: rgba(34, 211, 238, 0.45);
+    }
+
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+    }
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--accent-cyan);
+    }
+
+    .demo-file-btn {
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: rgba(34, 211, 238, 0.12);
+      border: 1px solid rgba(34, 211, 238, 0.3);
+      color: var(--accent-cyan);
+      font-size: 11px;
+      font-family: var(--font-mono);
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .demo-file-btn:hover {
+      background: rgba(34, 211, 238, 0.22);
+    }
+    #nexus-window.compact .demo-file-btn {
+      display: none;
+    }
+
+    .chat-input {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      outline: none;
+      font-size: 13px;
+      padding: 4px;
+    }
+
+    .send-btn {
+      padding: 7px 14px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--accent-indigo), var(--accent-cyan));
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      flex-shrink: 0;
+      transition: opacity 0.15s ease;
+    }
+    .send-btn:hover { opacity: 0.9; }
+
+    /* Emoji Picker Popover */
+    .emoji-popover {
+      position: absolute;
+      bottom: 64px;
+      left: 14px;
+      width: 270px;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 10px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.75);
+      z-index: 50;
+    }
+    .emoji-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+    .emoji-btn {
+      height: 32px;
+      border-radius: 7px;
+      font-size: 17px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .emoji-btn:hover { background: rgba(255, 255, 255, 0.12); }
+
+    /* =========================================================
+       6. WINDOWS 11-STYLE FROSTED TASKBAR
+       ========================================================= */
+    .taskbar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: var(--taskbar-h);
+      background: rgba(10, 14, 24, 0.86);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 80;
+    }
+
+    .taskbar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 160px;
+    }
+
+    .taskbar-center {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tb-app {
+      height: 38px;
+      padding: 0 11px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 500;
+      position: relative;
+      transition: all 0.15s ease;
+    }
+    .tb-app:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+    }
+    .tb-app.active {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+    }
+    .tb-app.active::after {
+      content: "";
+      position: absolute;
+      bottom: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 16px;
+      height: 3px;
+      border-radius: 99px;
+      background: var(--accent-cyan);
+    }
+    .tb-app.nexus-glow {
+      background: rgba(99, 102, 241, 0.22);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      color: #fff;
+      box-shadow: 0 0 16px rgba(34, 211, 238, 0.2);
+    }
+
+    .tb-badge {
+      position: absolute;
+      top: 2px;
+      right: 3px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 99px;
+      background: var(--accent-rose);
+      color: #fff;
+      font-size: 9px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .taskbar-right {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+      width: 180px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+    .tray-lan {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: #6ee7b7;
+    }
+
+    /* =========================================================
+       7. MODALS (SCREEN SHARE, LAN RADAR, BROADCAST)
+       ========================================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 6, 14, 0.78);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 860px;
+      max-height: 88vh;
+      background: #0d1322;
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-card.small { max-width: 460px; }
+
+    .modal-header {
+      padding: 12px 16px;
+      background: rgba(7, 10, 18, 0.9);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .modal-body {
+      padding: 16px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    /* Remote Screen Stage */
+    .remote-stage {
+      position: relative;
+      height: 440px;
+      background: linear-gradient(135deg, #0f172a, #1e1b4b, #082f49);
+      overflow: hidden;
+      user-select: none;
+    }
+    .remote-icons {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      z-index: 5;
+    }
+    .remote-icon {
+      width: 74px;
+      padding: 8px 4px;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      color: #e2e8f0;
+      cursor: pointer;
+    }
+    .remote-icon:hover { background: rgba(255, 255, 255, 0.12); }
+
+    .remote-terminal {
+      position: absolute;
+      top: 26px;
+      left: 112px;
+      right: 24px;
+      bottom: 24px;
+      background: rgba(6, 10, 19, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #cbd5e1;
+      overflow-y: auto;
+      z-index: 4;
+    }
+
+    #annotate-canvas {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      cursor: crosshair;
+    }
+
+    .remote-cursor {
+      position: absolute;
+      z-index: 25;
+      pointer-events: none;
+      transform: translate(-2px, -2px);
+    }
+    .remote-cursor-tag {
+      margin-left: 14px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--accent-cyan);
+      color: #050811;
+      font-size: 9px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+    }
+
+    /* LAN Radar */
+    .radar-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+    }
+    .radar-circle {
+      position: relative;
+      width: 280px;
+      height: 280px;
+      border-radius: 50%;
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      background: radial-gradient(circle, rgba(34, 211, 238, 0.08), rgba(6, 10, 19, 0.95));
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .radar-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid rgba(34, 211, 238, 0.18);
+    }
+    .radar-sweep {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(from 0deg, rgba(34, 211, 238, 0.38) 0deg, transparent 70deg, transparent 360deg);
+      animation: spin 3.5s linear infinite;
+    }
+    .radar-node {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      z-index: 10;
+    }
+    .radar-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      box-shadow: 0 0 12px var(--accent-cyan);
+    }
+    .radar-label {
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: rgba(6, 10, 19, 0.9);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      font-size: 9px;
+      font-family: var(--font-mono);
+      color: #e0f2fe;
+      white-space: nowrap;
+    }
+
+    /* Toast */
+    #toast-container {
+      position: fixed;
+      right: 16px;
+      bottom: 62px;
+      z-index: 120;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast {
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      color: #e2e8f0;
+      font-size: 12px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+      animation: fadeUp 0.2s ease-out;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    @media (max-width: 768px) {
+      .sidebar { width: 220px; }
+      .lan-telemetry { display: none; }
+      .tb-app span { display: none; }
+      .taskbar-left { width: auto; }
+      .taskbar-right { width: auto; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container"></div>
+
+  <!-- =========================================================
+       DESKTOP MULTITASKING ENVIRONMENT
+       ========================================================= -->
+  <div class="desktop-env">
+
+    <!-- Background Work App 1: Excel Sheet -->
+    <section id="bg-app-excel" class="bg-app-window">
+      <div class="bg-app-header">
+        <div class="bg-app-title">
+          <span style="color:#10b981;font-weight:800;">X</span>
+          <span>Q4_Network_Budget.xlsx — Excel Sheet</span>
+        </div>
+        <span>Click any cell to edit while chatting in Compact View</span>
+      </div>
+      <div class="bg-app-body">
+        <div class="excel-toolbar">
+          <span class="excel-pill">Sheet1: Hardware</span>
+          <span class="excel-pill">AutoSave: ON</span>
+          <span class="excel-pill">Sum: $24,850</span>
+        </div>
+        <table class="excel-table">
+          <thead>
+            <tr><th>#</th><th>Asset / Department</th><th>Subnet IP</th><th>Link Speed</th><th>Budget (USD)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td contenteditable="true">Core Gigabit Switch (Floor 2)</td><td contenteditable="true">192.168.1.1</td><td>10 Gbps</td><td contenteditable="true">$8,400</td></tr>
+            <tr><td>2</td><td contenteditable="true">Engineering Workstations (x6)</td><td contenteditable="true">192.168.1.14</td><td>1 Gbps</td><td contenteditable="true">$11,200</td></tr>
+            <tr><td>3</td><td contenteditable="true">Local NAS Backup Cluster</td><td contenteditable="true">192.168.1.50</td><td>2.5 Gbps</td><td contenteditable="true">$5,250</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Background Work App 2: Web Browser -->
+    <section id="bg-app-browser" class="bg-app-window hidden">
+      <div class="bg-app-header">
+        <div class="bg-app-title">
+          <span style="color:#38bdf8;">🌐</span>
+          <span>Intranet Portal — Web Browser</span>
+        </div>
+        <span>192.168.1.1/dashboard</span>
+      </div>
+      <div class="bg-app-body">
+        <div class="browser-bar">🔒 https://intranet.local/ops-dashboard</div>
+        <div class="browser-grid">
+          <div class="browser-card">
+            <h4>LAN Mesh Status</h4>
+            <p>All 5 workstations on 192.168.1.0/24 are online with sub-millisecond latency (0.4ms avg).</p>
+          </div>
+          <div class="browser-card">
+            <h4>Local GitLab Mirror</h4>
+            <p>Last sync completed 4 minutes ago. Gigabit pull speeds averaging 114 MB/s.</p>
+          </div>
+          <div class="browser-card">
+            <h4>NAS Storage Vault</h4>
+            <p>14.2 TB free of 24 TB RAID-10 array. Automatic nightly snapshots enabled.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Background Work App 3: Code Editor -->
+    <section id="bg-app-code" class="bg-app-window hidden">
+      <div class="bg-app-header">
+        <div class="bg-app-title">
+          <span style="color:#818cf8;font-family:var(--font-mono);">&lt;/&gt;</span>
+          <span>lan_sync_worker.js — Code Editor</span>
+        </div>
+        <span>UTF-8 • JavaScript</span>
+      </div>
+      <div class="bg-app-body">
+<pre class="code-editor-pre"><span class="tok-cm">// NexusLAN Zero-Latency P2P Discovery Worker</span>
+<span class="tok-kw">async function</span> <span class="tok-fn">broadcastPresence</span>(subnet = <span class="tok-str">'192.168.1.255'</span>) {
+  <span class="tok-kw">const</span> packet = {
+    host: <span class="tok-str">'WORKSTATION-01'</span>,
+    ip: <span class="tok-str">'192.168.1.42'</span>,
+    mtu: 9000,
+    encryption: <span class="tok-str">'AES-256-GCM'</span>
+  };
+  <span class="tok-kw">return</span> <span class="tok-fn">sendUdpMulticast</span>(subnet, packet);
+}</pre>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         NEXUSLAN DESKTOP MESSENGER WINDOW
+         ========================================================= -->
+    <div id="nexus-window">
+      <!-- Top Title Bar -->
+      <header id="nexus-titlebar" class="titlebar">
+        <div class="brand-group">
+          <div class="brand-logo" title="NexusLAN">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+              <line x1="12" y1="20" x2="12.01" y2="20"></line>
+            </svg>
+          </div>
+          <div class="brand-name">Nexus<span>LAN</span></div>
+        </div>
+
+        <!-- Telemetry (Visible in Full View) -->
+        <div class="lan-telemetry">
+          <div class="telemetry-pill">IP: <strong style="color:#22d3ee;">192.168.1.42</strong></div>
+          <div class="telemetry-pill online"><span class="pulse-dot"></span> 1 Gbps LAN</div>
+        </div>
+
+        <!-- Compact View Controls (Quick Peer Switcher + Always on Top Pin) -->
+        <div class="compact-controls">
+          <select id="compact-peer-select" class="compact-peer-select" title="Switch Chat"></select>
+          <button id="btn-pin-top" class="pin-btn" title="Toggle Always on Top">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 17v5"></path>
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Exact Minimalist Window Controls (Minimize, Compact/Maximize Rounded Square, Close) -->
+        <div class="window-controls">
+          <button id="btn-minimize" class="win-btn" title="Minimize to Taskbar">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>
+          <button id="btn-compact-toggle" class="win-btn" title="Toggle Compact / Full View">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="4" width="16" height="16" rx="3"></rect>
+            </svg>
+          </button>
+          <button id="btn-close" class="win-btn close" title="Close to Taskbar">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Workspace Body -->
+      <div class="workspace">
+        <!-- Sidebar: Peers & Groups -->
+        <aside class="sidebar">
+          <div class="sidebar-top">
+            <div class="sidebar-actions">
+              <button id="btn-open-radar" class="tool-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M12 12l6-6"></path></svg>
+                LAN Radar
+              </button>
+              <button id="btn-open-broadcast" class="tool-btn amber">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"></path><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                Broadcast
+              </button>
+            </div>
+            <div class="search-box">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              <input id="peer-search" class="search-input" type="text" placeholder="Search peer, group, or IP..." />
+            </div>
+          </div>
+          <div id="peer-list" class="peer-list"></div>
+        </aside>
+
+        <!-- Chat Pane -->
+        <section id="chat-pane" class="chat-pane">
+          <!-- Drag & Drop Overlay -->
+          <div id="drag-overlay" class="drag-overlay hidden">
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+            <strong style="font-size:15px;">Drop file to send over Gigabit LAN</strong>
+            <span style="font-size:12px;color:#22d3ee;font-family:var(--font-mono);">Direct P2P • ~112 MB/s</span>
+          </div>
+
+          <!-- Chat Header -->
+          <div class="chat-header">
+            <div class="chat-peer-info">
+              <div id="chat-avatar" class="avatar"></div>
+              <div style="min-width:0;">
+                <div id="chat-title" class="chat-peer-title"></div>
+                <div id="chat-sub" class="chat-peer-sub"></div>
+              </div>
+            </div>
+            <div class="chat-actions">
+              <button id="btn-screen-share" class="action-btn primary" title="Screen Share & Remote Control">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+                <span>Screen Share</span>
+              </button>
+              <button id="btn-header-file" class="action-btn" title="Send File">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+                <span>Send File</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Active Broadcast Alert Banner -->
+          <div id="broadcast-banner" class="broadcast-banner hidden">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <strong style="color:#fbbf24;">📢 LAN BROADCAST:</strong>
+              <span id="broadcast-banner-text"></span>
+            </div>
+            <button id="btn-close-banner" style="color:#fcd34d;font-weight:700;">✕</button>
+          </div>
+
+          <!-- Messages -->
+          <div id="message-stream" class="message-stream"></div>
+
+          <!-- Input Dock -->
+          <div class="input-dock">
+            <input id="file-input" type="file" class="hidden" />
+
+            <!-- Emoji Picker -->
+            <div id="emoji-popover" class="emoji-popover hidden">
+              <div id="emoji-grid" class="emoji-grid"></div>
+            </div>
+
+            <div class="input-bar">
+              <button id="btn-attach" class="icon-btn" title="Attach File">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+              </button>
+              <button id="btn-demo-file" class="demo-file-btn" title="Simulate 1.4 GB Gigabit LAN Transfer">1.4 GB Demo</button>
+              <button id="btn-emoji" class="icon-btn" title="Emoji Picker">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><line x1="9" y1="9" x2="9.01" y2="9"></line><line x1="15" y1="9" x2="15.01" y2="9"></line></svg>
+              </button>
+              <input id="chat-input" class="chat-input" type="text" placeholder="Message over LAN..." autocomplete="off" />
+              <button id="btn-send" class="send-btn">Send</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       SIMULATED WINDOWS 11 TASKBAR
+       ========================================================= -->
+  <footer class="taskbar">
+    <div class="taskbar-left">
+      <button id="tb-start" class="tb-app" title="Start">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="#38bdf8">
+          <rect x="2" y="2" width="9" height="9" rx="1.5"></rect>
+          <rect x="13" y="2" width="9" height="9" rx="1.5"></rect>
+          <rect x="2" y="13" width="9" height="9" rx="1.5"></rect>
+          <rect x="13" y="13" width="9" height="9" rx="1.5"></rect>
+        </svg>
+      </button>
+    </div>
+
+    <div class="taskbar-center">
+      <button id="tb-excel" class="tb-app active" data-bg="excel" title="Excel Sheet">
+        <span style="color:#10b981;font-weight:800;font-size:14px;">X</span>
+        <span>Excel Sheet</span>
+      </button>
+      <button id="tb-browser" class="tb-app" data-bg="browser" title="Web Browser">
+        <span>🌐</span>
+        <span>Browser</span>
+      </button>
+      <button id="tb-code" class="tb-app" data-bg="code" title="Code Editor">
+        <span style="color:#818cf8;font-family:var(--font-mono);font-weight:700;">&lt;/&gt;</span>
+        <span>Code Editor</span>
+      </button>
+      <button id="tb-nexus" class="tb-app nexus-glow active" title="NexusLAN Messenger">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.4" stroke-linecap="round">
+          <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+          <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+          <line x1="12" y1="20" x2="12.01" y2="20"></line>
+        </svg>
+        <span>NexusLAN</span>
+        <span id="tb-unread-badge" class="tb-badge hidden">0</span>
+      </button>
+    </div>
+
+    <div class="taskbar-right">
+      <div class="tray-lan" title="1 Gbps Local Area Network Connected">
+        <span class="pulse-dot"></span>
+        <span>LAN</span>
+      </div>
+      <span id="taskbar-clock">--:--</span>
+    </div>
+  </footer>
+
+  <!-- =========================================================
+       MODAL 1: SCREEN SHARING & REMOTE MOUSE CONTROL
+       ========================================================= -->
+  <div id="modal-screen" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="pulse-dot" style="background:#f43f5e;box-shadow:0 0 8px #f43f5e;"></span>
+          <strong style="font-size:13px;">Screen Share — <span id="remote-peer-label" style="color:#22d3ee;"></span></strong>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <button id="btn-mode-view" class="action-btn">Simple View-Only</button>
+          <button id="btn-mode-control" class="action-btn primary">Remote Mouse Control</button>
+          <button id="btn-annotate-toggle" class="action-btn">Draw / Annotate</button>
+          <input id="annotate-color" type="color" value="#22d3ee" title="Annotation Color" style="width:28px;height:28px;border:none;background:transparent;cursor:pointer;" />
+          <button id="btn-annotate-clear" class="action-btn">Clear</button>
+          <button id="btn-close-screen" class="action-btn" style="background:rgba(244,63,94,0.75);color:#fff;">End</button>
+        </div>
+      </div>
+      <div id="remote-stage" class="remote-stage">
+        <div class="remote-icons">
+          <div class="remote-icon" data-item="Project_Specs.pdf">
+            <span style="font-size:22px;">📄</span><span>Project_Specs</span>
+          </div>
+          <div class="remote-icon" data-item="LAN_Terminal">
+            <span style="font-size:20px;color:#34d399;font-family:var(--font-mono);font-weight:700;">&gt;_</span><span>Terminal</span>
+          </div>
+          <div class="remote-icon" data-item="Shared_NAS">
+            <span style="font-size:22px;">📁</span><span>Shared_NAS</span>
+          </div>
+        </div>
+        <div id="remote-terminal" class="remote-terminal">
+          <div style="color:#34d399;">root@REMOTE-PC:~$ nexuslan-stream --fps 60 --lan-direct</div>
+          <div style="color:#94a3b8;margin-top:4px;">Stream active • 1.1ms latency • 1000 Mbps LAN</div>
+          <div style="color:#22d3ee;margin-top:6px;">Tip: Move mouse over this screen in Remote Mouse Control mode, click icons, or enable Draw / Annotate!</div>
+        </div>
+        <canvas id="annotate-canvas" class="hidden"></canvas>
+        <div id="remote-cursor" class="remote-cursor hidden">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="#22d3ee">
+            <path d="M5.5 3.21V20.8c0 .45.54.67.85.35l4.86-4.86a.5.5 0 01.35-.15h6.87a.5.5 0 00.35-.85L6.35 2.85a.5.5 0 00-.85.35z"/>
+          </svg>
+          <span class="remote-cursor-tag">YOU</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 2: LAN RADAR SCANNER
+       ========================================================= -->
+  <div id="modal-radar" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:660px;">
+      <div class="modal-header">
+        <strong style="font-size:14px;">📡 LAN Radar — Subnet 192.168.1.0/24</strong>
+        <button id="btn-close-radar" class="action-btn">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="radar-wrap">
+          <div class="radar-circle">
+            <div class="radar-ring" style="inset:32px;"></div>
+            <div class="radar-ring" style="inset:74px;"></div>
+            <div class="radar-ring" style="inset:112px;"></div>
+            <div class="radar-sweep"></div>
+            <div id="radar-nodes"></div>
+          </div>
+          <div style="flex:1;min-width:220px;">
+            <p style="font-size:12px;color:#94a3b8;margin-bottom:12px;">Discovered active workstations on your local subnet. Click any node to open its chat:</p>
+            <div id="radar-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 3: LAN BROADCAST
+       ========================================================= -->
+  <div id="modal-broadcast" class="modal-backdrop hidden">
+    <div class="modal-card small">
+      <div class="modal-header">
+        <strong style="font-size:14px;color:#fcd34d;">📢 Send Subnet-Wide LAN Broadcast</strong>
+        <button id="btn-close-broadcast" class="action-btn">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
+        <p style="font-size:12px;color:#94a3b8;">Broadcasts an urgent alert banner to all online PCs on <code style="color:#22d3ee;">192.168.1.255</code>.</p>
+        <textarea id="broadcast-input" rows="3" placeholder="e.g., NAS backup starting in 5 minutes..." style="width:100%;padding:10px;border-radius:10px;background:var(--bg-input);border:1px solid var(--border-strong);font-size:13px;outline:none;resize:none;"></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="btn-cancel-broadcast" class="action-btn">Cancel</button>
+          <button id="btn-send-broadcast" class="action-btn" style="background:#f59e0b;color:#050811;font-weight:700;">Send Broadcast</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       APPLICATION JAVASCRIPT
+       ========================================================= -->
+  <script>
+    (function () {
+      'use strict';
+
+      // 1. STATE & DATA
+      const peers = [
+        {
+          id: 'elena',
+          name: 'Elena Mercer',
+          initials: 'EM',
+          color: 'linear-gradient(135deg,#06b6d4,#4f46e5)',
+          ip: '192.168.1.14',
+          ping: '0.4ms',
+          status: 'online',
+          unread: 1,
+          radar: { x: 74, y: 28 },
+          messages: [
+            { id: 1, sender: 'peer', text: 'Hey! Ready to test the Gigabit file transfer over LAN?', time: '09:40' },
+            { id: 2, sender: 'me', text: 'Yes! Trying Compact View while editing the Q4 Excel sheet.', time: '09:41' }
+          ]
+        },
+        {
+          id: 'marcus',
+          name: 'Marcus Vance',
+          initials: 'MV',
+          color: 'linear-gradient(135deg,#6366f1,#9333ea)',
+          ip: '192.168.1.22',
+          ping: '0.3ms',
+          status: 'online',
+          unread: 1,
+          radar: { x: 26, y: 34 },
+          messages: [
+            { id: 10, sender: 'peer', text: 'Multicast discovery on 192.168.1.0/24 is super fast now.', time: '09:18' }
+          ]
+        },
+        {
+          id: 'priya',
+          name: 'Priya Sharma',
+          initials: 'PS',
+          color: 'linear-gradient(135deg,#f43f5e,#f59e0b)',
+          ip: '192.168.1.31',
+          ping: '0.6ms',
+          status: 'away',
+          unread: 0,
+          radar: { x: 72, y: 74 },
+          messages: [
+            { id: 20, sender: 'peer', text: 'Can we hop on Screen Share with Remote Mouse Control?', time: 'Yesterday' }
+          ]
+        },
+        {
+          id: 'devon',
+          name: 'Devon Brooks',
+          initials: 'DB',
+          color: 'linear-gradient(135deg,#10b981,#0d9488)',
+          ip: '192.168.1.48',
+          ping: '0.8ms',
+          status: 'busy',
+          unread: 0,
+          radar: { x: 28, y: 72 },
+          messages: [
+            { id: 30, sender: 'peer', text: 'Running automated LAN stress tests right now.', time: 'Yesterday' }
+          ]
+        },
+        {
+          id: 'grp-eng',
+          name: '# Core Engineering',
+          initials: 'CE',
+          color: 'linear-gradient(135deg,#4f46e5,#06b6d4)',
+          ip: '239.255.1.10',
+          ping: '0.5ms',
+          status: 'online',
+          unread: 0,
+          radar: { x: 50, y: 18 },
+          messages: [
+            { id: 40, sender: 'peer', text: 'Local NAS mirror synced at 114 MB/s!', time: '09:05' }
+          ]
+        }
+      ];
+
+      const emojis = [
+        '😀','😎','😂','🙌','🔥','⚡','🚀',
+        '👍','👏','❤️','🎉','💻','📡','📁',
+        '✅','🛡️','📌','☕','👀','🤩','🤝'
+      ];
+
+      const quickReplies = [
+        'Got it! Received over Gigabit LAN. ⚡',
+        'Looks great! Let me know if you want to start Screen Share.',
+        'Confirmed on my workstation (0.4ms ping). 👍',
+        'Nice! Compact View makes multitasking so easy.'
+      ];
+
+      const state = {
+        activePeerId: 'elena',
+        isCompact: false,
+        isMinimized: false,
+        isPinned: false,
+        remoteMode: 'control',
+        isAnnotating: false,
+        isDrawing: false,
+        transfers: {} // transferId -> interval
+      };
+
+      // 2. DOM REFERENCES
+      const el = {
+        win: document.getElementById('nexus-window'),
+        titlebar: document.getElementById('nexus-titlebar'),
+        compactSelect: document.getElementById('compact-peer-select'),
+        btnPin: document.getElementById('btn-pin-top'),
+        btnMin: document.getElementById('btn-minimize'),
+        btnCompact: document.getElementById('btn-compact-toggle'),
+        btnClose: document.getElementById('btn-close'),
+        peerSearch: document.getElementById('peer-search'),
+        peerList: document.getElementById('peer-list'),
+        chatPane: document.getElementById('chat-pane'),
+        chatAvatar: document.getElementById('chat-avatar'),
+        chatTitle: document.getElementById('chat-title'),
+        chatSub: document.getElementById('chat-sub'),
+        msgStream: document.getElementById('message-stream'),
+        chatInput: document.getElementById('chat-input'),
+        btnSend: document.getElementById('btn-send'),
+        btnEmoji: document.getElementById('btn-emoji'),
+        emojiPopover: document.getElementById('emoji-popover'),
+        emojiGrid: document.getElementById('emoji-grid'),
+        fileInput: document.getElementById('file-input'),
+        btnAttach: document.getElementById('btn-attach'),
+        btnHeaderFile: document.getElementById('btn-header-file'),
+        btnDemoFile: document.getElementById('btn-demo-file'),
+        dragOverlay: document.getElementById('drag-overlay'),
+        tbNexus: document.getElementById('tb-nexus'),
+        tbUnread: document.getElementById('tb-unread-badge'),
+        clock: document.getElementById('taskbar-clock'),
+        banner: document.getElementById('broadcast-banner'),
+        bannerText: document.getElementById('broadcast-banner-text'),
+        // Modals
+        modalScreen: document.getElementById('modal-screen'),
+        remotePeerLabel: document.getElementById('remote-peer-label'),
+        remoteStage: document.getElementById('remote-stage'),
+        remoteTerminal: document.getElementById('remote-terminal'),
+        remoteCursor: document.getElementById('remote-cursor'),
+        annotateCanvas: document.getElementById('annotate-canvas'),
+        annotateColor: document.getElementById('annotate-color'),
+        btnModeView: document.getElementById('btn-mode-view'),
+        btnModeControl: document.getElementById('btn-mode-control'),
+        btnAnnotateToggle: document.getElementById('btn-annotate-toggle'),
+        modalRadar: document.getElementById('modal-radar'),
+        radarNodes: document.getElementById('radar-nodes'),
+        radarList: document.getElementById('radar-list'),
+        modalBroadcast: document.getElementById('modal-broadcast'),
+        broadcastInput: document.getElementById('broadcast-input')
+      };
+
+      // 3. HELPERS
+      function getPeer(id) {
+        return peers.find(p => p.id === id) || peers[0];
+      }
+
+      function nowTime() {
+        return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      function showToast(text) {
+        const container = document.getElementById('toast-container');
+        const t = document.createElement('div');
+        t.className = 'toast';
+        t.textContent = text;
+        container.appendChild(t);
+        setTimeout(() => {
+          t.style.opacity = '0';
+          t.style.transition = 'opacity 0.25s';
+          setTimeout(() => t.remove(), 260);
+        }, 2800);
+      }
+
+      // 4. RENDER PEERS & COMPACT SWITCHER
+      function renderPeers() {
+        const q = el.peerSearch.value.trim().toLowerCase();
+        const filtered = peers.filter(p =>
+          p.name.toLowerCase().includes(q) || p.ip.toLowerCase().includes(q)
+        );
+
+        el.peerList.innerHTML = filtered.map(p => `
+          <button class="peer-item ${p.id === state.activePeerId ? 'active' : ''}" data-peer="${p.id}">
+            <div class="avatar" style="background:${p.color}">
+              ${p.initials}
+              <span class="status-dot status-${p.status}"></span>
+            </div>
+            <div class="peer-meta">
+              <div class="peer-row">
+                <span class="peer-name">${escapeHtml(p.name)}</span>
+                <span class="peer-ping">${p.ping}</span>
+              </div>
+              <div class="peer-sub">
+                <span>${p.ip}</span>
+                ${p.unread > 0 ? `<span class="unread-pill">${p.unread}</span>` : ''}
+              </div>
+            </div>
+          </button>
+        `).join('');
+
+        // Compact dropdown
+        el.compactSelect.innerHTML = peers.map(p =>
+          `<option value="${p.id}" ${p.id === state.activePeerId ? 'selected' : ''}>${escapeHtml(p.name)} (${p.ip})</option>`
+        ).join('');
+
+        // Taskbar unread badge
+        const totalUnread = peers.reduce((sum, p) => sum + p.unread, 0);
+        el.tbUnread.textContent = totalUnread;
+        el.tbUnread.classList.toggle('hidden', totalUnread === 0);
+      }
+
+      function selectPeer(id) {
+        state.activePeerId = id;
+        const p = getPeer(id);
+        p.unread = 0;
+
+        el.chatAvatar.style.background = p.color;
+        el.chatAvatar.innerHTML = `${p.initials}<span class="status-dot status-${p.status}"></span>`;
+        el.chatTitle.textContent = p.name;
+        el.chatSub.textContent = `${p.ip} • Ping ${p.ping} • AES-256 LAN`;
+
+        renderPeers();
+        renderMessages();
+      }
+
+      // 5. RENDER MESSAGES & FILE TRANSFERS
+      function renderMessages() {
+        const p = getPeer(state.activePeerId);
+        el.msgStream.innerHTML = p.messages.map(m => {
+          if (m.type === 'broadcast') {
+            return `
+              <div class="msg-row broadcast">
+                <div class="msg-bubble">📢 <strong>LAN Broadcast:</strong> ${escapeHtml(m.text)}</div>
+                <span class="msg-time">${m.time}</span>
+              </div>
+            `;
+          }
+          if (m.type === 'file') {
+            const statusText = m.cancelled
+              ? '<span style="color:#f43f5e;">Cancelled</span>'
+              : m.progress >= 100
+                ? '<span style="color:#34d399;">✓ Completed</span>'
+                : m.paused
+                  ? `<span style="color:#fbbf24;">Paused (${m.progress}%)</span>`
+                  : `<span style="color:#22d3ee;">${m.progress}% • ${m.speed}</span>`;
+
+            const controls = (!m.cancelled && m.progress < 100)
+              ? `<div>
+                   <button class="file-ctrl-btn" data-action="pause" data-tid="${m.id}">${m.paused ? 'Resume' : 'Pause'}</button>
+                   <button class="file-ctrl-btn danger" data-action="cancel" data-tid="${m.id}">Cancel</button>
+                 </div>`
+              : '';
+
+            return `
+              <div class="msg-row ${m.sender}">
+                <div class="file-card">
+                  <div class="file-top">
+                    <div class="file-icon">📦</div>
+                    <div class="file-info">
+                      <div class="file-name">${escapeHtml(m.fileName)}</div>
+                      <div class="file-meta">${m.fileSize} • Gigabit LAN</div>
+                    </div>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" style="width:${m.progress}%"></div>
+                  </div>
+                  <div class="file-footer">
+                    ${statusText}
+                    ${controls}
+                  </div>
+                </div>
+                <span class="msg-time">${m.time}</span>
+              </div>
+            `;
+          }
+          return `
+            <div class="msg-row ${m.sender}">
+              <div class="msg-bubble">${escapeHtml(m.text)}</div>
+              <span class="msg-time">${m.time}</span>
+            </div>
+          `;
+        }).join('');
+
+        el.msgStream.scrollTop = el.msgStream.scrollHeight;
+      }
+
+      function sendMessage() {
+        const text = el.chatInput.value.trim();
+        if (!text) return;
+        const p = getPeer(state.activePeerId);
+        p.messages.push({ id: Date.now(), sender: 'me', text, time: nowTime() });
+        el.chatInput.value = '';
+        renderMessages();
+
+        // Simulated LAN peer reply
+        const targetId = p.id;
+        setTimeout(() => {
+          const target = getPeer(targetId);
+          const reply = quickReplies[Math.floor(Math.random() * quickReplies.length)];
+          target.messages.push({ id: Date.now() + 1, sender: 'peer', text: reply, time: nowTime() });
+          if (state.activePeerId === targetId && !state.isMinimized) {
+            renderMessages();
+          } else {
+            target.unread += 1;
+            renderPeers();
+          }
+        }, 900);
+      }
+
+      // Gigabit File Transfer Engine (with Pause / Resume / Cancel)
+      function startFileTransfer(fileName, fileSize) {
+        const p = getPeer(state.activePeerId);
+        const tid = Date.now() + Math.floor(Math.random() * 1000);
+        const msg = {
+          id: tid,
+          sender: 'me',
+          type: 'file',
+          fileName,
+          fileSize,
+          speed: '112 MB/s',
+          progress: 4,
+          paused: false,
+          cancelled: false,
+          time: nowTime()
+        };
+        p.messages.push(msg);
+        renderMessages();
+
+        const interval = setInterval(() => {
+          if (msg.cancelled) {
+            clearInterval(interval);
+            delete state.transfers[tid];
+            return;
+          }
+          if (msg.paused) return;
+
+          msg.progress = Math.min(100, msg.progress + Math.floor(8 + Math.random() * 11));
+          msg.speed = (108 + Math.floor(Math.random() * 10)) + ' MB/s';
+          if (state.activePeerId === p.id) renderMessages();
+
+          if (msg.progress >= 100) {
+            clearInterval(interval);
+            delete state.transfers[tid];
+            showToast(`Transferred ${fileName} to ${p.name}`);
+          }
+        }, 260);
+
+        state.transfers[tid] = { interval, msg };
+      }
+
+      // 6. WINDOW CONTROLS (MINIMIZE, COMPACT/MAXIMIZE, CLOSE, PIN, DRAG)
+      function toggleCompact() {
+        state.isCompact = !state.isCompact;
+        el.win.classList.toggle('compact', state.isCompact);
+        if (!state.isCompact) {
+          el.win.style.left = '';
+          el.win.style.top = '';
+          el.win.style.right = '';
+          el.win.style.bottom = '';
+        }
+        showToast(state.isCompact ? 'Compact View active — chat while multitasking!' : 'Restored Full Desktop View');
+      }
+
+      function minimizeWindow(fromClose) {
+        state.isMinimized = true;
+        el.win.classList.add('minimized');
+        el.tbNexus.classList.remove('active');
+        showToast(fromClose
+          ? 'Minimized to taskbar — click NexusLAN icon to reopen'
+          : 'NexusLAN minimized to taskbar');
+      }
+
+      function restoreWindow() {
+        state.isMinimized = false;
+        el.win.classList.remove('minimized');
+        el.tbNexus.classList.add('active');
+        renderMessages();
+      }
+
+      // Draggable Compact Window
+      function setupDragWindow() {
+        let dragging = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
+
+        el.titlebar.addEventListener('mousedown', (e) => {
+          if (!state.isCompact) return;
+          if (e.target.closest('button') || e.target.closest('select')) return;
+          dragging = true;
+          const rect = el.win.getBoundingClientRect();
+          startX = e.clientX;
+          startY = e.clientY;
+          origLeft = rect.left;
+          origTop = rect.top;
+          el.win.style.right = 'auto';
+          el.win.style.bottom = 'auto';
+          el.win.style.left = origLeft + 'px';
+          el.win.style.top = origTop + 'px';
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (!dragging) return;
+          const maxLeft = window.innerWidth - el.win.offsetWidth;
+          const maxTop = window.innerHeight - 48 - el.win.offsetHeight;
+          const nextLeft = Math.max(0, Math.min(maxLeft, origLeft + (e.clientX - startX)));
+          const nextTop = Math.max(0, Math.min(maxTop, origTop + (e.clientY - startY)));
+          el.win.style.left = nextLeft + 'px';
+          el.win.style.top = nextTop + 'px';
+        });
+
+        window.addEventListener('mouseup', () => { dragging = false; });
+      }
+
+      // 7. SCREEN SHARING & ANNOTATION
+      function setRemoteMode(mode) {
+        state.remoteMode = mode;
+        el.btnModeView.classList.toggle('primary', mode === 'view');
+        el.btnModeControl.classList.toggle('primary', mode === 'control');
+        if (mode === 'view') el.remoteCursor.classList.add('hidden');
+      }
+
+      function resizeCanvas() {
+        el.annotateCanvas.width = el.remoteStage.clientWidth;
+        el.annotateCanvas.height = el.remoteStage.clientHeight;
+      }
+
+      function setupScreenShare() {
+        const ctx = el.annotateCanvas.getContext('2d');
+
+        el.remoteStage.addEventListener('mousemove', (e) => {
+          if (state.remoteMode === 'control' && !state.isAnnotating) {
+            const r = el.remoteStage.getBoundingClientRect();
+            el.remoteCursor.classList.remove('hidden');
+            el.remoteCursor.style.left = (e.clientX - r.left) + 'px';
+            el.remoteCursor.style.top = (e.clientY - r.top) + 'px';
+          } else {
+            el.remoteCursor.classList.add('hidden');
+          }
+        });
+
+        el.remoteStage.addEventListener('mouseleave', () => el.remoteCursor.classList.add('hidden'));
+
+        el.remoteStage.querySelectorAll('.remote-icon').forEach(icon => {
+          icon.addEventListener('click', () => {
+            if (state.remoteMode !== 'control') {
+              showToast('Enable Remote Mouse Control to interact with remote icons');
+              return;
+            }
+            const item = icon.getAttribute('data-item');
+            const line = document.createElement('div');
+            line.style.color = '#22d3ee';
+            line.style.marginTop = '4px';
+            line.textContent = `[Remote Click] Opened ${item} on remote workstation`;
+            el.remoteTerminal.appendChild(line);
+            el.remoteTerminal.scrollTop = el.remoteTerminal.scrollHeight;
+          });
+        });
+
+        // Annotation drawing
+        el.annotateCanvas.addEventListener('mousedown', (e) => {
+          if (!state.isAnnotating) return;
+          state.isDrawing = true;
+          const r = el.annotateCanvas.getBoundingClientRect();
+          ctx.beginPath();
+          ctx.moveTo(e.clientX - r.left, e.clientY - r.top);
+        });
+
+        el.annotateCanvas.addEventListener('mousemove', (e) => {
+          if (!state.isDrawing || !state.isAnnotating) return;
+          const r = el.annotateCanvas.getBoundingClientRect();
+          ctx.strokeStyle = el.annotateColor.value;
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.lineTo(e.clientX - r.left, e.clientY - r.top);
+          ctx.stroke();
+        });
+
+        window.addEventListener('mouseup', () => { state.isDrawing = false; });
+        window.addEventListener('resize', resizeCanvas);
+      }
+
+      // 8. LAN RADAR
+      function renderRadar() {
+        el.radarNodes.innerHTML = peers.map(p => `
+          <button class="radar-node" data-radar-peer="${p.id}" style="left:${p.radar.x}%;top:${p.radar.y}%;">
+            <span class="radar-dot"></span>
+            <span class="radar-label">${p.ip}</span>
+          </button>
+        `).join('');
+
+        el.radarList.innerHTML = peers.map(p => `
+          <button class="action-btn" data-radar-peer="${p.id}" style="justify-content:space-between;width:100%;">
+            <span>${escapeHtml(p.name)}</span>
+            <span style="font-family:var(--font-mono);color:#22d3ee;">${p.ip} (${p.ping})</span>
+          </button>
+        `).join('');
+      }
+
+      // 9. EVENT LISTENERS
+      function bindEvents() {
+        // Window controls
+        el.btnCompact.addEventListener('click', toggleCompact);
+        el.btnMin.addEventListener('click', () => minimizeWindow(false));
+        el.btnClose.addEventListener('click', () => minimizeWindow(true));
+
+        el.btnPin.addEventListener('click', () => {
+          state.isPinned = !state.isPinned;
+          el.btnPin.classList.toggle('active', state.isPinned);
+          el.win.classList.toggle('pinned', state.isPinned);
+          showToast(state.isPinned ? 'Pinned Always on Top' : 'Unpinned from top');
+        });
+
+        // Taskbar apps
+        document.querySelectorAll('.tb-app[data-bg]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const target = btn.getAttribute('data-bg');
+            document.querySelectorAll('.tb-app[data-bg]').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            ['excel', 'browser', 'code'].forEach(id => {
+              document.getElementById(`bg-app-${id}`).classList.toggle('hidden', id !== target);
+            });
+          });
+        });
+
+        el.tbNexus.addEventListener('click', () => {
+          if (state.isMinimized) restoreWindow();
+          else minimizeWindow(false);
+        });
+
+        document.getElementById('tb-start').addEventListener('click', () => {
+          showToast('NexusLAN Desktop Environment • 192.168.1.42');
+        });
+
+        // Peers & Search
+        el.peerSearch.addEventListener('input', renderPeers);
+        el.peerList.addEventListener('click', (e) => {
+          const btn = e.target.closest('.peer-item');
+          if (btn) selectPeer(btn.getAttribute('data-peer'));
+        });
+        el.compactSelect.addEventListener('change', (e) => selectPeer(e.target.value));
+
+        // Messaging
+        el.btnSend.addEventListener('click', sendMessage);
+        el.chatInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            sendMessage();
+          }
+        });
+
+        // File Transfer buttons & delegation
+        el.btnAttach.addEventListener('click', () => el.fileInput.click());
+        el.btnHeaderFile.addEventListener('click', () => el.fileInput.click());
+        el.btnDemoFile.addEventListener('click', () => startFileTransfer('Studio_Assets_Pack.zip', '1.42 GB'));
+
+        el.fileInput.addEventListener('change', (e) => {
+          const f = e.target.files[0];
+          if (!f) return;
+          const mb = f.size / (1024 * 1024);
+          const label = mb >= 1 ? mb.toFixed(2) + ' MB' : Math.max(1, Math.round(f.size / 1024)) + ' KB';
+          startFileTransfer(f.name, label);
+          e.target.value = '';
+        });
+
+        el.msgStream.addEventListener('click', (e) => {
+          const btn = e.target.closest('.file-ctrl-btn');
+          if (!btn) return;
+          const tid = Number(btn.getAttribute('data-tid'));
+          const action = btn.getAttribute('data-action');
+          const entry = state.transfers[tid];
+          if (!entry) return;
+          if (action === 'pause') {
+            entry.msg.paused = !entry.msg.paused;
+            renderMessages();
+          } else if (action === 'cancel') {
+            entry.msg.cancelled = true;
+            clearInterval(entry.interval);
+            delete state.transfers[tid];
+            renderMessages();
+            showToast('File transfer cancelled');
+          }
+        });
+
+        // Drag & Drop files onto chat
+        ['dragenter', 'dragover'].forEach(ev => {
+          el.chatPane.addEventListener(ev, (e) => {
+            e.preventDefault();
+            el.dragOverlay.classList.remove('hidden');
+          });
+        });
+        ['dragleave', 'drop'].forEach(ev => {
+          el.chatPane.addEventListener(ev, (e) => {
+            e.preventDefault();
+            el.dragOverlay.classList.add('hidden');
+          });
+        });
+        el.chatPane.addEventListener('drop', (e) => {
+          const f = e.dataTransfer.files && e.dataTransfer.files[0];
+          if (!f) return;
+          const mb = f.size / (1024 * 1024);
+          const label = mb >= 1 ? mb.toFixed(2) + ' MB' : Math.max(1, Math.round(f.size / 1024)) + ' KB';
+          startFileTransfer(f.name, label);
+        });
+
+        // Emoji Picker
+        el.emojiGrid.innerHTML = emojis.map(em => `<button class="emoji-btn" type="button">${em}</button>`).join('');
+        el.btnEmoji.addEventListener('click', (e) => {
+          e.stopPropagation();
+          el.emojiPopover.classList.toggle('hidden');
+        });
+        el.emojiGrid.addEventListener('click', (e) => {
+          const btn = e.target.closest('.emoji-btn');
+          if (!btn) return;
+          const start = el.chatInput.selectionStart || el.chatInput.value.length;
+          const end = el.chatInput.selectionEnd || el.chatInput.value.length;
+          const val = el.chatInput.value;
+          el.chatInput.value = val.slice(0, start) + btn.textContent + val.slice(end);
+          el.chatInput.focus();
+        });
+        document.addEventListener('click', (e) => {
+          if (!e.target.closest('#emoji-popover') && !e.target.closest('#btn-emoji')) {
+            el.emojiPopover.classList.add('hidden');
+          }
+        });
+
+        // Screen Share Modal
+        document.getElementById('btn-screen-share').addEventListener('click', () => {
+          el.remotePeerLabel.textContent = getPeer(state.activePeerId).name;
+          el.modalScreen.classList.remove('hidden');
+          setRemoteMode('control');
+          resizeCanvas();
+        });
+        document.getElementById('btn-close-screen').addEventListener('click', () => {
+          el.modalScreen.classList.add('hidden');
+          state.isAnnotating = false;
+          el.annotateCanvas.classList.add('hidden');
+          el.btnAnnotateToggle.classList.remove('primary');
+        });
+        el.btnModeView.addEventListener('click', () => setRemoteMode('view'));
+        el.btnModeControl.addEventListener('click', () => setRemoteMode('control'));
+        el.btnAnnotateToggle.addEventListener('click', () => {
+          state.isAnnotating = !state.isAnnotating;
+          el.annotateCanvas.classList.toggle('hidden', !state.isAnnotating);
+          el.btnAnnotateToggle.classList.toggle('primary', state.isAnnotating);
+          if (state.isAnnotating) resizeCanvas();
+        });
+        document.getElementById('btn-annotate-clear').addEventListener('click', () => {
+          el.annotateCanvas.getContext('2d').clearRect(0, 0, el.annotateCanvas.width, el.annotateCanvas.height);
+        });
+
+        // Radar Modal
+        document.getElementById('btn-open-radar').addEventListener('click', () => {
+          renderRadar();
+          el.modalRadar.classList.remove('hidden');
+        });
+        document.getElementById('btn-close-radar').addEventListener('click', () => {
+          el.modalRadar.classList.add('hidden');
+        });
+        el.modalRadar.addEventListener('click', (e) => {
+          const node = e.target.closest('[data-radar-peer]');
+          if (node) {
+            selectPeer(node.getAttribute('data-radar-peer'));
+            el.modalRadar.classList.add('hidden');
+          }
+        });
+
+        // Broadcast Modal
+        document.getElementById('btn-open-broadcast').addEventListener('click', () => {
+          el.modalBroadcast.classList.remove('hidden');
+          el.broadcastInput.focus();
+        });
+        const closeBroadcast = () => el.modalBroadcast.classList.add('hidden');
+        document.getElementById('btn-close-broadcast').addEventListener('click', closeBroadcast);
+        document.getElementById('btn-cancel-broadcast').addEventListener('click', closeBroadcast);
+        document.getElementById('btn-send-broadcast').addEventListener('click', () => {
+          const text = el.broadcastInput.value.trim();
+          if (!text) return;
+          peers.forEach(p => {
+            p.messages.push({ id: Date.now() + Math.random(), type: 'broadcast', text, time: nowTime() });
+          });
+          el.bannerText.textContent = text;
+          el.banner.classList.remove('hidden');
+          el.broadcastInput.value = '';
+          closeBroadcast();
+          renderMessages();
+          showToast('Broadcast sent to all online LAN PCs');
+        });
+        document.getElementById('btn-close-banner').addEventListener('click', () => {
+          el.banner.classList.add('hidden');
+        });
+      }
+
+      // Live Taskbar Clock
+      function updateClock() {
+        el.clock.textContent = nowTime();
+      }
+
+      // 10. INIT
+      bindEvents();
+      setupDragWindow();
+      setupScreenShare();
+      selectPeer('elena');
+      updateClock();
+      setInterval(updateClock, 15000);
+    })();
+  </script>
+</body>
+</html>
