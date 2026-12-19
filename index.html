@@ -27,18 +27,30 @@
     overflow: hidden;
     user-select: none;
   }
+  button svg { pointer-events: none; }
   .app { display: flex; flex-direction: column; height: 100vh; border: 1px solid #1e293b; background: var(--bg); }
 
+  /* Titlebar: drag ONLY on .titlebar-drag, NEVER on .win-controls */
   .titlebar {
     height: 40px;
     background: #0d1322;
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 0 8px 0 12px;
-    -webkit-app-region: drag;
     flex-shrink: 0;
+    position: relative;
+    z-index: 100;
+  }
+  .titlebar-drag {
+    flex: 1;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    min-width: 0;
+    -webkit-app-region: drag;
+    app-region: drag;
   }
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
   .logo {
@@ -52,10 +64,28 @@
     border: 1px solid #263449; color: #cbd5e1; display: flex; align-items: center; gap: 5px; white-space: nowrap;
   }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-  .win-controls { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+  .win-controls {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding-right: 6px;
+    height: 100%;
+    flex-shrink: 0;
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
   .win-btn {
-    width: 32px; height: 28px; border: none; background: transparent; color: #94a3b8;
-    border-radius: 6px; cursor: pointer; display: grid; place-items: center;
+    width: 34px;
+    height: 28px;
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    border-radius: 6px;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
   }
   .win-btn:hover { background: #1e293b; color: #f8fafc; }
   .win-btn.close:hover { background: #dc2626; color: #fff; }
@@ -251,10 +281,18 @@
     background: var(--ok); box-shadow: 0 0 10px var(--ok); transform: translate(-50%, -50%);
   }
   .toast {
-    position: fixed; bottom: 64px; right: 16px; background: #1e293b; border: 1px solid #334155;
-    color: var(--text); padding: 8px 12px; border-radius: 8px; font-size: 12px; display: none; z-index: 80;
+    position: fixed; top: 50px; left: 50%; transform: translateX(-50%);
+    background: #1d4ed8; border: 1px solid #60a5fa; color: #fff;
+    padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 500;
+    display: none; z-index: 120; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+    max-width: 90vw; text-align: center;
   }
   .toast.show { display: block; }
+  .err-banner {
+    display: none; background: #991b1b; color: #fecaca; padding: 8px 12px;
+    font-size: 12px; text-align: center; border-bottom: 1px solid #ef4444;
+  }
+  .err-banner.show { display: block; }
   ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-thumb { background: #263449; border-radius: 999px; }
 </style>
@@ -262,31 +300,35 @@
 <body>
 <div class="app">
   <div class="titlebar" id="titlebar">
-    <div class="brand">
-      <div class="logo">N</div>
-      <span>NexusLAN</span>
-    </div>
-    <div class="tb-center">
-      <div class="pill" id="selfIpPill">IP: --</div>
-      <div class="pill"><span class="dot"></span><span id="onlineCount">0 PC Online</span></div>
+    <div class="titlebar-drag" id="titlebarDrag">
+      <div class="brand">
+        <div class="logo">N</div>
+        <span>NexusLAN</span>
+      </div>
+      <div class="tb-center">
+        <div class="pill" id="selfIpPill">IP: --</div>
+        <div class="pill"><span class="dot"></span><span id="onlineCount">0 PC Online</span></div>
+      </div>
     </div>
     <div class="win-controls">
-      <button class="win-btn" id="btnPin" title="Always on Top">
+      <button type="button" class="win-btn" id="btnPin" title="Always on Top">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1V4H8v2a1 1 0 0 1 1 1z"/>
         </svg>
       </button>
-      <button class="win-btn" id="btnMin" title="Minimize">
-        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <button type="button" class="win-btn" id="btnMin" title="Minimize">
+        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
-      <button class="win-btn" id="btnCompact" title="Toggle Compact View">
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="2" y="2" width="8" height="8" rx="1.6" stroke="currentColor" stroke-width="1.4"/></svg>
+      <button type="button" class="win-btn" id="btnCompact" title="Compact View / Full View">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="2" y="2" width="8" height="8" rx="1.6" stroke="currentColor" stroke-width="1.5"/></svg>
       </button>
-      <button class="win-btn close" id="btnClose" title="Minimize to System Tray">
-        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      <button type="button" class="win-btn close" id="btnClose" title="Close NexusLAN">
+        <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
       </button>
     </div>
   </div>
+
+  <div class="err-banner" id="errBanner"></div>
 
   <div class="main">
     <aside class="sidebar">
@@ -295,20 +337,20 @@
           <div class="self-name" id="selfName">This PC</div>
           <div class="self-ip" id="selfSub">Detecting IP...</div>
         </div>
-        <button class="btn btn-sm" id="btnRename">Edit</button>
+        <button type="button" class="btn btn-sm" id="btnRename">Edit</button>
       </div>
       <div class="side-actions">
-        <button class="btn" id="btnRadar">LAN Radar</button>
-        <button class="btn" id="btnBroadcast">Broadcast</button>
+        <button type="button" class="btn" id="btnRadar">LAN Radar</button>
+        <button type="button" class="btn" id="btnBroadcast">Broadcast</button>
       </div>
       <div class="search-row">
         <input class="input" id="searchInput" placeholder="Filter PC or IP..." />
-        <button class="btn btn-sm" id="btnAddIp">+ IP</button>
+        <button type="button" class="btn btn-sm" id="btnAddIp">+ IP</button>
       </div>
       <div class="peer-list" id="peerList"></div>
       <div class="side-foot">
         <span>UDP 41234 • TCP 41235</span>
-        <button class="btn btn-sm" id="btnQuit">Quit</button>
+        <button type="button" class="btn btn-sm" id="btnQuit">Quit</button>
       </div>
     </aside>
 
@@ -316,8 +358,8 @@
       <div class="screen-banner" id="screenBanner">
         <span id="screenBannerText">Incoming screen share</span>
         <div style="display:flex;gap:6px;">
-          <button class="btn btn-sm btn-primary" id="btnAcceptScreen">View</button>
-          <button class="btn btn-sm" id="btnDeclineScreen">Decline</button>
+          <button type="button" class="btn btn-sm btn-primary" id="btnAcceptScreen">View</button>
+          <button type="button" class="btn btn-sm" id="btnDeclineScreen">Decline</button>
         </div>
       </div>
 
@@ -331,11 +373,11 @@
           </div>
         </div>
         <div class="chat-actions">
-          <button class="btn" id="btnScreen" title="Share your screen over LAN">
+          <button type="button" class="btn" id="btnScreen" title="Share your screen over LAN">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
             <span class="btn-label">Screen Share</span>
           </button>
-          <button class="btn" id="btnFile" title="Send file over LAN">
+          <button type="button" class="btn" id="btnFile" title="Send file over LAN">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
             <span class="btn-label">Send File</span>
           </button>
@@ -347,11 +389,11 @@
       <div class="composer-wrap">
         <div class="emoji-pop" id="emojiPop"></div>
         <div class="composer">
-          <button class="icon-btn" id="btnEmoji" title="Emoji">
+          <button type="button" class="icon-btn" id="btnEmoji" title="Emoji">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
           </button>
           <textarea id="msgInput" placeholder="Message over LAN... (Enter to send)"></textarea>
-          <button class="btn btn-primary" id="btnSend">Send</button>
+          <button type="button" class="btn btn-primary" id="btnSend">Send</button>
         </div>
       </div>
     </section>
@@ -363,13 +405,13 @@
   <div class="modal" style="max-width:460px;">
     <div class="modal-head">
       <span>LAN Radar — Local Subnet Scan</span>
-      <button class="btn btn-sm" data-close="radarModal">Close</button>
+      <button type="button" class="btn btn-sm" data-close="radarModal">Close</button>
     </div>
     <div class="modal-body">
       <div class="radar-box">
         <div class="radar" id="radarCanvas"></div>
         <div id="radarSummary" style="font-size:12px;color:var(--muted);">Scanning local network...</div>
-        <button class="btn btn-primary" id="btnRescan">Refresh Scan</button>
+        <button type="button" class="btn btn-primary" id="btnRescan">Refresh Scan</button>
       </div>
     </div>
   </div>
@@ -384,12 +426,12 @@
         <span class="status-pill" id="rtcStatus" style="display:none;">Idle</span>
       </div>
       <div class="modal-tools">
-        <button class="btn btn-sm" id="btnRemoteCtrl" style="display:none;">Remote Control: OFF</button>
-        <button class="btn btn-sm" id="btnToggleDraw" style="display:none;">Annotate: Off</button>
-        <button class="btn btn-sm" id="btnClearDraw" style="display:none;">Clear</button>
-        <button class="btn btn-sm" id="btnExpandWin" style="display:none;">Full Size</button>
-        <button class="btn btn-sm btn-danger" id="btnStopScreen" style="display:none;">Stop</button>
-        <button class="btn btn-sm" id="btnCloseScreen">Close</button>
+        <button type="button" class="btn btn-sm" id="btnRemoteCtrl" style="display:none;">Remote Control: OFF</button>
+        <button type="button" class="btn btn-sm" id="btnToggleDraw" style="display:none;">Annotate: Off</button>
+        <button type="button" class="btn btn-sm" id="btnClearDraw" style="display:none;">Clear</button>
+        <button type="button" class="btn btn-sm" id="btnExpandWin" style="display:none;">Full Size</button>
+        <button type="button" class="btn btn-sm btn-danger" id="btnStopScreen" style="display:none;">Stop</button>
+        <button type="button" class="btn btn-sm" id="btnCloseScreen">Close</button>
       </div>
     </div>
     <div class="modal-body">
@@ -413,14 +455,14 @@
   <div class="modal" style="max-width:420px;">
     <div class="modal-head">
       <span id="promptTitle">Action</span>
-      <button class="btn btn-sm" data-close="promptModal">Close</button>
+      <button type="button" class="btn btn-sm" data-close="promptModal">Close</button>
     </div>
     <div class="modal-body">
       <div id="promptLabel" style="font-size:12px;color:var(--muted);"></div>
       <input class="input" id="promptInput" />
       <div style="display:flex;justify-content:flex-end;gap:8px;">
-        <button class="btn" data-close="promptModal">Cancel</button>
-        <button class="btn btn-primary" id="promptConfirm">OK</button>
+        <button type="button" class="btn" data-close="promptModal">Cancel</button>
+        <button type="button" class="btn btn-primary" id="promptConfirm">OK</button>
       </div>
     </div>
   </div>
@@ -446,7 +488,7 @@ let rtcPc = null;
 let controlChannel = null;
 let localStream = null;
 let screenPeerIp = null;
-let screenRole = null; // 'host' | 'viewer' | null
+let screenRole = null;
 let pendingInvite = null;
 let pendingRemoteIce = [];
 let hostControlAllowed = false;
@@ -455,6 +497,12 @@ let drawEnabled = false;
 let drawing = false;
 let lastPt = null;
 let lastMoveSent = 0;
+
+function showFatalError(msg) {
+  const b = document.getElementById('errBanner');
+  b.textContent = msg;
+  b.classList.add('show');
+}
 
 function loadMessages() {
   try { return JSON.parse(localStorage.getItem('nexuslan_history_v1') || '{}'); } catch { return {}; }
@@ -467,7 +515,7 @@ function toast(text) {
   el.textContent = text;
   el.classList.add('show');
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.remove('show'), 3000);
+  el._t = setTimeout(() => el.classList.remove('show'), 3200);
 }
 function initials(name) {
   const parts = String(name || '?').trim().split(/[\s-_]+/);
@@ -606,21 +654,21 @@ function renderMessages() {
       foot.appendChild(st);
       const btns = document.createElement('div'); btns.style.display = 'flex'; btns.style.gap = '4px';
       if (fc.status === 'offered' && fc.direction === 'in') {
-        const bA = document.createElement('button'); bA.className = 'btn btn-sm btn-primary'; bA.textContent = 'Accept';
+        const bA = document.createElement('button'); bA.type = 'button'; bA.className = 'btn btn-sm btn-primary'; bA.textContent = 'Accept';
         bA.onclick = async () => {
           const r = await api.acceptFile(m.transferId);
           if (r.ok) { fc.savePath = r.savePath; fc.status = 'waiting'; renderMessages(); }
           else if (r.error) toast(r.error);
         };
-        const bR = document.createElement('button'); bR.className = 'btn btn-sm'; bR.textContent = 'Decline';
+        const bR = document.createElement('button'); bR.type = 'button'; bR.className = 'btn btn-sm'; bR.textContent = 'Decline';
         bR.onclick = async () => { await api.rejectFile(m.transferId); fc.status = 'rejected'; renderMessages(); };
         btns.appendChild(bA); btns.appendChild(bR);
       } else if (fc.status === 'transferring' || fc.status === 'waiting') {
-        const bC = document.createElement('button'); bC.className = 'btn btn-sm'; bC.textContent = 'Cancel';
+        const bC = document.createElement('button'); bC.type = 'button'; bC.className = 'btn btn-sm'; bC.textContent = 'Cancel';
         bC.onclick = () => api.cancelFile(m.transferId);
         btns.appendChild(bC);
       } else if (fc.status === 'completed' && fc.savePath) {
-        const bS = document.createElement('button'); bS.className = 'btn btn-sm'; bS.textContent = 'Open Folder';
+        const bS = document.createElement('button'); bS.type = 'button'; bS.className = 'btn btn-sm'; bS.textContent = 'Open Folder';
         bS.onclick = () => api.showInFolder(fc.savePath);
         btns.appendChild(bS);
       }
@@ -721,9 +769,7 @@ function sendControlMsg(obj) {
 function wireDataChannel(ch) {
   controlChannel = ch;
   ch.onopen = () => {
-    if (screenRole === 'host') {
-      sendControlMsg({ type: 'ctrl-state', allowed: hostControlAllowed });
-    }
+    if (screenRole === 'host') sendControlMsg({ type: 'ctrl-state', allowed: hostControlAllowed });
   };
   ch.onmessage = (e) => {
     let msg;
@@ -743,7 +789,7 @@ function wireDataChannel(ch) {
 }
 
 function resetScreenModal() {
-  api.setRemoteControlEnabled(false);
+  if (api) api.setRemoteControlEnabled(false);
   hostControlAllowed = false;
   viewerControlActive = true;
   pendingRemoteIce = [];
@@ -767,7 +813,7 @@ function resetScreenModal() {
 }
 
 function stopScreenShare(notifyPeer = true) {
-  if (notifyPeer && screenPeerIp) {
+  if (notifyPeer && screenPeerIp && api) {
     api.sendSignal({ toIp: screenPeerIp, kind: 'rtc-stop', data: {} });
   }
   resetScreenModal();
@@ -817,7 +863,7 @@ async function flushPendingIce() {
 }
 
 async function openSharePicker() {
-  if (!selectedIp) return toast('Select an online PC first.');
+  if (!selectedIp) return toast('Select an online PC from the left list first (or click + IP).');
   resetScreenModal();
   document.getElementById('screenModalTitle').textContent = 'Share Your Screen over LAN';
   document.getElementById('sourcePicker').style.display = 'block';
@@ -825,9 +871,13 @@ async function openSharePicker() {
   grid.innerHTML = 'Loading screens...';
   document.getElementById('screenModal').classList.add('show');
 
-  const sources = await api.getScreenSources();
+  const res = await api.getScreenSources();
   grid.innerHTML = '';
-  for (const s of sources) {
+  if (!res || !res.ok || !res.sources.length) {
+    grid.textContent = `Could not capture screens: ${(res && res.error) || 'No screens found'}`;
+    return;
+  }
+  for (const s of res.sources) {
     const card = document.createElement('div');
     card.className = 'source-card';
     const img = document.createElement('img'); img.src = s.thumbnail;
@@ -930,9 +980,7 @@ stageEl.addEventListener('pointerup', (e) => {
   const pt = getVideoCoords(e.clientX, e.clientY);
   if (pt) sendControlMsg({ type: 'input', cmd: { t: 'up', b: e.button, x: pt.x, y: pt.y } });
 });
-stageEl.addEventListener('contextmenu', (e) => {
-  if (isControllingNow()) e.preventDefault();
-});
+stageEl.addEventListener('contextmenu', (e) => { if (isControllingNow()) e.preventDefault(); });
 stageEl.addEventListener('wheel', (e) => {
   if (!isControllingNow()) return;
   e.preventDefault();
@@ -984,233 +1032,281 @@ window.addEventListener('pointerup', () => { drawing = false; lastPt = null; });
 window.addEventListener('resize', resizeCanvas);
 
 // ---------- EVENT WIRING ----------
-document.getElementById('btnMin').onclick = () => api.winMinimize();
-document.getElementById('btnCompact').onclick = () => api.winToggleCompact();
-document.getElementById('btnPin').onclick = () => api.winTogglePin();
-document.getElementById('btnClose').onclick = () => api.winClose();
-document.getElementById('btnQuit').onclick = () => api.winQuit();
-document.getElementById('titlebar').ondblclick = (e) => { if (!e.target.closest('.win-controls')) api.winToggleMaximize(); };
+if (!api) {
+  showFatalError('Preload bridge failed to load (window.nexusAPI missing). Make sure main.js, preload.js, and index.html are all updated together.');
+} else {
+  document.getElementById('btnMin').addEventListener('click', () => api.winMinimize());
+  document.getElementById('btnCompact').addEventListener('click', () => api.winToggleCompact());
+  document.getElementById('btnPin').addEventListener('click', () => api.winTogglePin());
+  document.getElementById('btnClose').addEventListener('click', () => api.winClose());
+  document.getElementById('btnQuit').addEventListener('click', () => api.winQuit());
+  document.getElementById('titlebarDrag').addEventListener('dblclick', () => api.winToggleMaximize());
 
-document.getElementById('compactSelect').onchange = (e) => { if (e.target.value) selectPeer(e.target.value); };
-document.getElementById('searchInput').oninput = renderPeers;
+  document.getElementById('compactSelect').addEventListener('change', (e) => { if (e.target.value) selectPeer(e.target.value); });
+  document.getElementById('searchInput').addEventListener('input', renderPeers);
 
-document.getElementById('btnRename').onclick = () => {
-  openPrompt('Set Display Name', 'Name shown to other PCs on your LAN:', selfInfo.name, 'e.g. Office-PC', async (val) => {
-    if (!val.trim()) return;
-    selfInfo = await api.setDisplayName(val.trim());
-    renderSelf();
+  document.getElementById('btnRename').addEventListener('click', () => {
+    openPrompt('Set Display Name', 'Name shown to other PCs on your LAN:', selfInfo.name, 'e.g. Office-PC', async (val) => {
+      if (!val.trim()) return;
+      selfInfo = await api.setDisplayName(val.trim());
+      renderSelf();
+      toast('Display name updated.');
+    });
   });
-};
-document.getElementById('btnAddIp').onclick = () => {
-  openPrompt('Add Peer by IP', 'Connect directly if your router blocks discovery:', '', 'e.g. 192.168.1.25', async (val) => {
-    const r = await api.addPeerByIp(val.trim());
-    if (r.ok) { toast(`Connected to ${r.ip}`); selectPeer(r.ip); }
-    else toast(r.error || 'Could not reach peer');
+
+  document.getElementById('btnAddIp').addEventListener('click', () => {
+    openPrompt('Add Peer by IP', 'Connect directly if your router blocks discovery:', '', 'e.g. 192.168.1.25', async (val) => {
+      const r = await api.addPeerByIp(val.trim());
+      if (r.ok) { toast(`Connected to ${r.ip}`); selectPeer(r.ip); }
+      else toast(r.error || 'Could not reach peer');
+    });
   });
-};
-document.getElementById('btnBroadcast').onclick = () => {
-  openPrompt('LAN-Wide Broadcast', 'Send an announcement to all online PCs:', '', 'Type broadcast message...', async (val) => {
-    if (!val.trim()) return;
-    const r = await api.sendBroadcast(val.trim());
-    toast(`Broadcast sent to ${r.delivered}/${r.total} online PC(s)`);
-    for (const p of peers.filter((x) => x.online)) addMessage(p.ip, { ...r.message, direction: 'out' });
+
+  document.getElementById('btnBroadcast').addEventListener('click', () => {
+    openPrompt('LAN-Wide Broadcast', 'Send an announcement to all online PCs:', '', 'Type broadcast message...', async (val) => {
+      if (!val.trim()) return;
+      const r = await api.sendBroadcast(val.trim());
+      toast(`Broadcast sent to ${r.delivered}/${r.total} online PC(s)`);
+      for (const p of peers.filter((x) => x.online)) addMessage(p.ip, { ...r.message, direction: 'out' });
+    });
   });
-};
-document.getElementById('btnRadar').onclick = () => { renderRadar(); document.getElementById('radarModal').classList.add('show'); api.refreshDiscovery(); };
-document.getElementById('btnRescan').onclick = () => { api.refreshDiscovery(); toast('Rescanning local subnet...'); };
 
-document.getElementById('promptConfirm').onclick = () => {
-  const val = document.getElementById('promptInput').value;
-  document.getElementById('promptModal').classList.remove('show');
-  if (promptCallback) promptCallback(val);
-  promptCallback = null;
-};
-document.getElementById('promptInput').onkeydown = (e) => { if (e.key === 'Enter') document.getElementById('promptConfirm').click(); };
-document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => document.getElementById(b.dataset.close).classList.remove('show'); });
+  document.getElementById('btnRadar').addEventListener('click', () => {
+    renderRadar();
+    document.getElementById('radarModal').classList.add('show');
+    api.refreshDiscovery();
+  });
+  document.getElementById('btnRescan').addEventListener('click', () => {
+    api.refreshDiscovery();
+    toast('Rescanning local subnet...');
+  });
 
-document.getElementById('btnScreen').onclick = openSharePicker;
-document.getElementById('btnStopScreen').onclick = () => stopScreenShare(true);
-document.getElementById('btnCloseScreen').onclick = () => stopScreenShare(true);
-document.getElementById('btnExpandWin').onclick = () => api.winToggleCompact();
+  document.getElementById('promptConfirm').addEventListener('click', () => {
+    const val = document.getElementById('promptInput').value;
+    document.getElementById('promptModal').classList.remove('show');
+    if (promptCallback) promptCallback(val);
+    promptCallback = null;
+  });
+  document.getElementById('promptInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('promptConfirm').click();
+  });
 
-document.getElementById('btnRemoteCtrl').onclick = async () => {
-  if (screenRole === 'host') {
-    hostControlAllowed = await api.setRemoteControlEnabled(!hostControlAllowed);
-    sendControlMsg({ type: 'ctrl-state', allowed: hostControlAllowed });
-    if (screenPeerIp) api.sendSignal({ toIp: screenPeerIp, kind: 'ctrl-state', data: { allowed: hostControlAllowed } });
-    updateControlUI();
-  } else if (screenRole === 'viewer' && hostControlAllowed) {
-    viewerControlActive = !viewerControlActive;
-    if (viewerControlActive && drawEnabled) {
-      drawEnabled = false;
-      document.getElementById('btnToggleDraw').textContent = 'Annotate: Off';
-      stageEl.classList.remove('annotating');
+  document.querySelectorAll('[data-close]').forEach((b) => {
+    b.addEventListener('click', () => document.getElementById(b.dataset.close).classList.remove('show'));
+  });
+  document.querySelectorAll('.modal-bg').forEach((bg) => {
+    bg.addEventListener('click', (e) => {
+      if (e.target !== bg) return;
+      if (bg.id === 'screenModal') stopScreenShare(true);
+      else bg.classList.remove('show');
+    });
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (document.getElementById('promptModal').classList.contains('show')) document.getElementById('promptModal').classList.remove('show');
+      if (document.getElementById('radarModal').classList.contains('show')) document.getElementById('radarModal').classList.remove('show');
     }
-    updateControlUI();
-  }
-};
+  });
 
-document.getElementById('btnToggleDraw').onclick = () => {
-  drawEnabled = !drawEnabled;
-  document.getElementById('btnToggleDraw').textContent = `Annotate: ${drawEnabled ? 'On' : 'Off'}`;
-  stageEl.classList.toggle('annotating', drawEnabled);
-  updateControlUI();
-};
-document.getElementById('btnClearDraw').onclick = () => {
-  clearCanvas();
-  sendControlMsg({ type: 'annot-clear' });
-  if (screenPeerIp) api.sendSignal({ toIp: screenPeerIp, kind: 'annot-clear', data: {} });
-};
+  document.getElementById('btnScreen').addEventListener('click', openSharePicker);
+  document.getElementById('btnStopScreen').addEventListener('click', () => stopScreenShare(true));
+  document.getElementById('btnCloseScreen').addEventListener('click', () => stopScreenShare(true));
+  document.getElementById('btnExpandWin').addEventListener('click', () => api.winToggleCompact());
 
-document.getElementById('btnAcceptScreen').onclick = async () => {
-  if (!pendingInvite) return;
-  const { fromIp, fromName } = pendingInvite;
-  pendingInvite = null;
-  document.getElementById('screenBanner').classList.remove('show');
-  resetScreenModal();
-  screenRole = 'viewer';
-  screenPeerIp = fromIp;
-  hostControlAllowed = false;
-  viewerControlActive = true;
-  document.getElementById('screenModalTitle').textContent = `Viewing ${fromName}'s Screen`;
-  document.getElementById('screenStage').classList.add('show');
-  document.getElementById('btnStopScreen').style.display = 'inline-flex';
-  document.getElementById('btnToggleDraw').style.display = 'inline-flex';
-  document.getElementById('btnClearDraw').style.display = 'inline-flex';
-  document.getElementById('screenModal').classList.add('show');
-  setRtcStatus('Connecting...');
-  updateControlUI();
-  resizeCanvas();
-
-  await api.sendSignal({ toIp: fromIp, kind: 'screen-ready', data: {} });
-};
-document.getElementById('btnDeclineScreen').onclick = () => {
-  if (pendingInvite) api.sendSignal({ toIp: pendingInvite.fromIp, kind: 'rtc-stop', data: {} });
-  pendingInvite = null;
-  document.getElementById('screenBanner').classList.remove('show');
-};
-
-document.getElementById('btnFile').onclick = async () => {
-  if (!selectedIp) return toast('Select an online PC first.');
-  const r = await api.pickAndSendFile(selectedIp);
-  if (r.canceled) return;
-  if (!r.ok) return toast(r.error || 'Could not send file');
-  const card = { kind: 'file', transferId: r.transferId, fileName: r.fileName, size: r.size, direction: 'out', status: 'waiting', progress: 0, ts: Date.now() };
-  fileCards[r.transferId] = card;
-  addMessage(selectedIp, card);
-};
-
-async function sendCurrentMessage() {
-  if (!selectedIp) return toast('Select an online PC first.');
-  const inp = document.getElementById('msgInput');
-  const text = inp.value.trim();
-  if (!text) return;
-  inp.value = '';
-  const r = await api.sendMessage({ toIp: selectedIp, text });
-  if (r.ok) addMessage(selectedIp, r.message);
-  else { toast(`Send failed: ${r.error}`); inp.value = text; }
-}
-document.getElementById('btnSend').onclick = sendCurrentMessage;
-document.getElementById('msgInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendCurrentMessage(); } };
-
-const emojiPop = document.getElementById('emojiPop');
-EMOJIS.forEach((em) => {
-  const b = document.createElement('button'); b.className = 'emoji-btn'; b.textContent = em;
-  b.onclick = () => { document.getElementById('msgInput').value += em; document.getElementById('msgInput').focus(); emojiPop.classList.remove('show'); };
-  emojiPop.appendChild(b);
-});
-document.getElementById('btnEmoji').onclick = (e) => { e.stopPropagation(); emojiPop.classList.toggle('show'); };
-document.addEventListener('click', () => emojiPop.classList.remove('show'));
-
-// ---------- IPC SUBSCRIPTIONS ----------
-api.on('win:state', (st) => {
-  isCompactWin = !!st.compact;
-  document.body.classList.toggle('compact', isCompactWin);
-  document.getElementById('btnPin').classList.toggle('active', !!st.pinned);
-  document.getElementById('btnCompact').classList.toggle('active', isCompactWin);
-  updateControlUI();
-  setTimeout(resizeCanvas, 60);
-});
-
-api.on('peers:update', (list) => {
-  peers = list;
-  if (!selectedIp && peers.length) selectPeer(peers[0].ip);
-  else if (selectedIp) {
-    const cur = peers.find((p) => p.ip === selectedIp);
-    if (cur) {
-      document.getElementById('chatName').textContent = cur.name;
-      document.getElementById('chatSub').textContent = `${cur.ip}${cur.pingMs ? ` • Ping ${cur.pingMs}ms` : ''}${cur.online ? ' • Local LAN' : ' • Offline'}`;
+  document.getElementById('btnRemoteCtrl').addEventListener('click', async () => {
+    if (screenRole === 'host') {
+      hostControlAllowed = await api.setRemoteControlEnabled(!hostControlAllowed);
+      sendControlMsg({ type: 'ctrl-state', allowed: hostControlAllowed });
+      if (screenPeerIp) api.sendSignal({ toIp: screenPeerIp, kind: 'ctrl-state', data: { allowed: hostControlAllowed } });
+      updateControlUI();
+    } else if (screenRole === 'viewer' && hostControlAllowed) {
+      viewerControlActive = !viewerControlActive;
+      if (viewerControlActive && drawEnabled) {
+        drawEnabled = false;
+        document.getElementById('btnToggleDraw').textContent = 'Annotate: Off';
+        stageEl.classList.remove('annotating');
+      }
+      updateControlUI();
     }
-  }
-  renderPeers();
-  if (document.getElementById('radarModal').classList.contains('show')) renderRadar();
-});
+  });
 
-api.on('chat:message', (msg) => addMessage(msg.fromIp, msg));
-
-api.on('file:offer', (offer) => {
-  const card = { kind: 'file', transferId: offer.transferId, fileName: offer.fileName, size: offer.size, direction: 'in', status: 'offered', progress: 0, ts: offer.ts };
-  fileCards[offer.transferId] = card;
-  addMessage(offer.fromIp, card);
-});
-api.on('file:progress', ({ transferId, sent, total, speedBps }) => {
-  const fc = fileCards[transferId]; if (!fc) return;
-  fc.status = 'transferring'; fc.progress = total ? Math.min(100, Math.round((sent / total) * 100)) : 100; fc.speedBps = speedBps;
-  renderMessages();
-});
-api.on('file:status', ({ transferId, status, savePath, error }) => {
-  const fc = fileCards[transferId]; if (!fc) return;
-  fc.status = status; if (savePath) fc.savePath = savePath; if (status === 'completed') fc.progress = 100;
-  if (error) toast(`File transfer error: ${error}`);
-  renderMessages();
-});
-
-api.on('rtc:signal', async ({ fromIp, fromName, kind, data }) => {
-  if (kind === 'screen-invite') {
-    pendingInvite = { fromIp, fromName };
-    document.getElementById('screenBannerText').textContent = `${fromName} (${fromIp}) wants to share their screen`;
-    document.getElementById('screenBanner').classList.add('show');
-  } else if (kind === 'screen-ready' && screenRole === 'host' && screenPeerIp === fromIp) {
-    await beginWebRtcOfferToViewer(fromIp);
-  } else if (kind === 'rtc-offer' && screenRole === 'viewer') {
-    if (rtcPc) { try { rtcPc.close(); } catch {} }
-    rtcPc = createPeerConnection(fromIp);
-    await rtcPc.setRemoteDescription(new RTCSessionDescription(data));
-    await flushPendingIce();
-    const answer = await rtcPc.createAnswer();
-    await rtcPc.setLocalDescription(answer);
-    await api.sendSignal({ toIp: fromIp, kind: 'rtc-answer', data: { type: answer.type, sdp: answer.sdp } });
-  } else if (kind === 'rtc-answer' && rtcPc) {
-    await rtcPc.setRemoteDescription(new RTCSessionDescription(data));
-    await flushPendingIce();
-  } else if (kind === 'rtc-ice') {
-    if (rtcPc && rtcPc.remoteDescription) {
-      try { await rtcPc.addIceCandidate(new RTCIceCandidate(data)); } catch {}
-    } else {
-      pendingRemoteIce.push(data);
-    }
-  } else if (kind === 'ctrl-state' && screenRole === 'viewer') {
-    hostControlAllowed = !!(data && data.allowed);
+  document.getElementById('btnToggleDraw').addEventListener('click', () => {
+    drawEnabled = !drawEnabled;
+    document.getElementById('btnToggleDraw').textContent = `Annotate: ${drawEnabled ? 'On' : 'Off'}`;
+    stageEl.classList.toggle('annotating', drawEnabled);
     updateControlUI();
-  } else if (kind === 'rtc-stop') {
+  });
+  document.getElementById('btnClearDraw').addEventListener('click', () => {
+    clearCanvas();
+    sendControlMsg({ type: 'annot-clear' });
+    if (screenPeerIp) api.sendSignal({ toIp: screenPeerIp, kind: 'annot-clear', data: {} });
+  });
+
+  document.getElementById('btnAcceptScreen').addEventListener('click', async () => {
+    if (!pendingInvite) return;
+    const { fromIp, fromName } = pendingInvite;
     pendingInvite = null;
     document.getElementById('screenBanner').classList.remove('show');
-    stopScreenShare(false);
-    toast('Screen share ended.');
-  } else if (kind === 'annot') {
-    drawSegment(data.x1, data.y1, data.x2, data.y2, data.color);
-  } else if (kind === 'annot-clear') {
-    clearCanvas();
-  }
-});
+    resetScreenModal();
+    screenRole = 'viewer';
+    screenPeerIp = fromIp;
+    hostControlAllowed = false;
+    viewerControlActive = true;
+    document.getElementById('screenModalTitle').textContent = `Viewing ${fromName}'s Screen`;
+    document.getElementById('screenStage').classList.add('show');
+    document.getElementById('btnStopScreen').style.display = 'inline-flex';
+    document.getElementById('btnToggleDraw').style.display = 'inline-flex';
+    document.getElementById('btnClearDraw').style.display = 'inline-flex';
+    document.getElementById('screenModal').classList.add('show');
+    setRtcStatus('Connecting...');
+    updateControlUI();
+    resizeCanvas();
+    await api.sendSignal({ toIp: fromIp, kind: 'screen-ready', data: {} });
+  });
+  document.getElementById('btnDeclineScreen').addEventListener('click', () => {
+    if (pendingInvite) api.sendSignal({ toIp: pendingInvite.fromIp, kind: 'rtc-stop', data: {} });
+    pendingInvite = null;
+    document.getElementById('screenBanner').classList.remove('show');
+  });
 
-(async () => {
-  selfInfo = await api.getSelfInfo();
-  renderSelf();
-  peers = await api.getPeers();
-  renderPeers();
-  renderMessages();
-})();
+  document.getElementById('btnFile').addEventListener('click', async () => {
+    if (!selectedIp) return toast('Select an online PC from the left list first (or click + IP).');
+    const r = await api.pickAndSendFile(selectedIp);
+    if (r.canceled) return;
+    if (!r.ok) return toast(r.error || 'Could not send file');
+    const card = { kind: 'file', transferId: r.transferId, fileName: r.fileName, size: r.size, direction: 'out', status: 'waiting', progress: 0, ts: Date.now() };
+    fileCards[r.transferId] = card;
+    addMessage(selectedIp, card);
+  });
+
+  async function sendCurrentMessage() {
+    if (!selectedIp) return toast('Select an online PC from the left list first (or click + IP).');
+    const inp = document.getElementById('msgInput');
+    const text = inp.value.trim();
+    if (!text) return;
+    inp.value = '';
+    const r = await api.sendMessage({ toIp: selectedIp, text });
+    if (r.ok) addMessage(selectedIp, r.message);
+    else { toast(`Send failed: ${r.error}`); inp.value = text; }
+  }
+  document.getElementById('btnSend').addEventListener('click', sendCurrentMessage);
+  document.getElementById('msgInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendCurrentMessage(); }
+  });
+
+  const emojiPop = document.getElementById('emojiPop');
+  EMOJIS.forEach((em) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'emoji-btn'; b.textContent = em;
+    b.addEventListener('click', () => {
+      const inp = document.getElementById('msgInput');
+      inp.value += em; inp.focus(); emojiPop.classList.remove('show');
+    });
+    emojiPop.appendChild(b);
+  });
+  document.getElementById('btnEmoji').addEventListener('click', (e) => {
+    e.stopPropagation();
+    emojiPop.classList.toggle('show');
+  });
+  document.addEventListener('click', () => emojiPop.classList.remove('show'));
+
+  // ---------- IPC SUBSCRIPTIONS ----------
+  api.on('app:notice', (msg) => showFatalError(msg));
+
+  api.on('win:state', (st) => {
+    isCompactWin = !!st.compact;
+    document.body.classList.toggle('compact', isCompactWin);
+    document.getElementById('btnPin').classList.toggle('active', !!st.pinned);
+    document.getElementById('btnCompact').classList.toggle('active', isCompactWin);
+    updateControlUI();
+    setTimeout(resizeCanvas, 60);
+  });
+
+  api.on('peers:update', (list) => {
+    peers = list;
+    if (!selectedIp && peers.length) selectPeer(peers[0].ip);
+    else if (selectedIp) {
+      const cur = peers.find((p) => p.ip === selectedIp);
+      if (cur) {
+        document.getElementById('chatName').textContent = cur.name;
+        document.getElementById('chatSub').textContent = `${cur.ip}${cur.pingMs ? ` • Ping ${cur.pingMs}ms` : ''}${cur.online ? ' • Local LAN' : ' • Offline'}`;
+      }
+    }
+    renderPeers();
+    if (document.getElementById('radarModal').classList.contains('show')) renderRadar();
+  });
+
+  api.on('chat:message', (msg) => addMessage(msg.fromIp, msg));
+
+  api.on('file:offer', (offer) => {
+    const card = { kind: 'file', transferId: offer.transferId, fileName: offer.fileName, size: offer.size, direction: 'in', status: 'offered', progress: 0, ts: offer.ts };
+    fileCards[offer.transferId] = card;
+    addMessage(offer.fromIp, card);
+  });
+  api.on('file:progress', ({ transferId, sent, total, speedBps }) => {
+    const fc = fileCards[transferId]; if (!fc) return;
+    fc.status = 'transferring'; fc.progress = total ? Math.min(100, Math.round((sent / total) * 100)) : 100; fc.speedBps = speedBps;
+    renderMessages();
+  });
+  api.on('file:status', ({ transferId, status, savePath, error }) => {
+    const fc = fileCards[transferId]; if (!fc) return;
+    fc.status = status; if (savePath) fc.savePath = savePath; if (status === 'completed') fc.progress = 100;
+    if (error) toast(`File transfer error: ${error}`);
+    renderMessages();
+  });
+
+  api.on('rtc:signal', async ({ fromIp, fromName, kind, data }) => {
+    if (kind === 'screen-invite') {
+      pendingInvite = { fromIp, fromName };
+      document.getElementById('screenBannerText').textContent = `${fromName} (${fromIp}) wants to share their screen`;
+      document.getElementById('screenBanner').classList.add('show');
+    } else if (kind === 'screen-ready' && screenRole === 'host' && screenPeerIp === fromIp) {
+      await beginWebRtcOfferToViewer(fromIp);
+    } else if (kind === 'rtc-offer' && screenRole === 'viewer') {
+      if (rtcPc) { try { rtcPc.close(); } catch {} }
+      rtcPc = createPeerConnection(fromIp);
+      await rtcPc.setRemoteDescription(new RTCSessionDescription(data));
+      await flushPendingIce();
+      const answer = await rtcPc.createAnswer();
+      await rtcPc.setLocalDescription(answer);
+      await api.sendSignal({ toIp: fromIp, kind: 'rtc-answer', data: { type: answer.type, sdp: answer.sdp } });
+    } else if (kind === 'rtc-answer' && rtcPc) {
+      await rtcPc.setRemoteDescription(new RTCSessionDescription(data));
+      await flushPendingIce();
+    } else if (kind === 'rtc-ice') {
+      if (rtcPc && rtcPc.remoteDescription) {
+        try { await rtcPc.addIceCandidate(new RTCIceCandidate(data)); } catch {}
+      } else {
+        pendingRemoteIce.push(data);
+      }
+    } else if (kind === 'ctrl-state' && screenRole === 'viewer') {
+      hostControlAllowed = !!(data && data.allowed);
+      updateControlUI();
+    } else if (kind === 'rtc-stop') {
+      pendingInvite = null;
+      document.getElementById('screenBanner').classList.remove('show');
+      stopScreenShare(false);
+      toast('Screen share ended.');
+    } else if (kind === 'annot') {
+      drawSegment(data.x1, data.y1, data.x2, data.y2, data.color);
+    } else if (kind === 'annot-clear') {
+      clearCanvas();
+    }
+  });
+
+  // Boot
+  (async () => {
+    try {
+      selfInfo = await api.getSelfInfo();
+      renderSelf();
+      peers = await api.getPeers();
+      renderPeers();
+      renderMessages();
+    } catch (err) {
+      showFatalError(`Startup error: ${err.message}`);
+    }
+  })();
+}
 </script>
 </body>
 </html>
