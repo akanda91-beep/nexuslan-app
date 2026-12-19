@@ -6,7 +6,9 @@ const ALLOWED_EVENTS = [
   'file:offer',
   'file:progress',
   'file:status',
-  'rtc:signal',
+  'screen:invite',
+  'screen:frame',
+  'screen:event',
   'win:state',
   'app:notice'
 ];
@@ -27,7 +29,6 @@ contextBridge.exposeInMainWorld('nexusAPI', {
 
   sendMessage: (payload) => ipcRenderer.invoke('chat:send', payload),
   sendBroadcast: (text) => ipcRenderer.invoke('chat:broadcast', text),
-  sendSignal: (payload) => ipcRenderer.invoke('rtc:signal', payload),
 
   pickAndSendFile: (peerIp) => ipcRenderer.invoke('file:pick-send', peerIp),
   acceptFile: (transferId) => ipcRenderer.invoke('file:accept', transferId),
@@ -37,9 +38,18 @@ contextBridge.exposeInMainWorld('nexusAPI', {
 
   getScreenSources: () => ipcRenderer.invoke('screen:get-sources'),
   setScreenSource: (sourceId) => ipcRenderer.invoke('screen:set-source', sourceId),
+  setCaptureHidden: (hidden) => ipcRenderer.invoke('screen:set-capture-hidden', !!hidden),
+
+  startScreenHost: (payload) => ipcRenderer.invoke('screen:host-start', payload),
+  stopScreenHost: () => ipcRenderer.invoke('screen:host-stop'),
+  sendScreenFrame: (bytes) => ipcRenderer.send('screen:frame', bytes),
+
+  connectScreenStream: (payload) => ipcRenderer.invoke('screen:viewer-connect', payload),
+  disconnectScreenStream: () => ipcRenderer.invoke('screen:viewer-disconnect'),
+  declineScreenInvite: (hostIp) => ipcRenderer.invoke('screen:decline', hostIp),
+  sendScreenControl: (obj) => ipcRenderer.send('screen:control', obj),
 
   setRemoteControlEnabled: (enabled) => ipcRenderer.invoke('remote:set-enabled', !!enabled),
-  injectRemoteInput: (cmd) => ipcRenderer.send('remote:input', cmd),
 
   on: (channel, handler) => {
     if (!ALLOWED_EVENTS.includes(channel)) return;
