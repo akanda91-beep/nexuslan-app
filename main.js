@@ -21,13 +21,11 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const { spawn } = require('child_process');
 
-// Required for LAN WebRTC so real local IPv4 addresses are exchanged
-app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
-
 const UDP_PORT = 41234;
 const CHAT_PORT = 41235;
 const FILE_PORT = 41236;
-const PEER_TIMEOUT_MS = 10000;
+const SCREEN_PORT = 41237;
+const PEER_TIMEOUT_MS = 25000;
 
 let mainWindow = null;
 let tray = null;
@@ -40,6 +38,11 @@ let pendingScreenSourceId = null;
 // Remote Mouse & Keyboard Control state (OFF by default)
 let remoteControlEnabled = false;
 let inputHelper = null;
+
+// Direct TCP Screen Share state
+let screenServer = null;
+let activeHostSession = null; // { token, targetIp, sockets: Set<net.Socket> }
+let viewerScreenSocket = null;
 
 let myId = '';
 let myName = os.hostname();
@@ -61,6 +64,39 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', () => {
     showMainWindow();
   });
+}
+
+// ---------- BINARY TCP FRAMING (Type 1 = JPEG frame, Type 2 = JSON control) ----------
+function packFrame(type, payloadBuf) {
+  const buf = Buffer.isBuffer(payloadBuf) ? payloadBuf : Buffer.from(payloadBuf);
+  const header = Buffer.allocUnsafe(5);
+  header.writeUInt8(type, 0);
+  header.writeUInt32BE(buf.length, 1);
+  return Buffer.concat([header, buf]);
+}
+
+function packJsonFrame(obj) {
+  return packFrame(2, Buffer.from(JSON.stringify(obj), 'utf8'));
+}
+
+function createFrameParser(onPacket) {
+  let acc = Buffer.alloc(0);
+  return (chunk) => {
+    acc = acc.length ? Buffer.concat([acc, chunk]) : chunk;
+    while (acc.length >= 5) {
+      const type = acc.readUInt8(0);
+      const len = acc.readUInt32BE(1);
+      if (len > 15 * 1024 * 1024) {
+        acc = Buffer.alloc(0);
+        return false;
+      }
+      if (acc.length < 5 + len) break;
+      const payload = Buffer.from(acc.subarray(5, 5 + len));
+      acc = acc.subarray(5 + len);
+      onPacket(type, payload);
+    }
+    return true;
+  };
 }
 
 // ---------- WINDOWS REMOTE MOUSE & KEYBOARD HELPER ----------
@@ -218,7 +254,8 @@ function getSelfInfo() {
     ip: getPrimaryIp(),
     interfaces: getLocalInterfaces().map((i) => i.address),
     chatPort: CHAT_PORT,
-    filePort: FILE_PORT
+    filePort: FILE_PORT,
+    screenPort: SCREEN_PORT
   };
 }
 
@@ -408,7 +445,7 @@ function createWindow() {
   });
 }
 
-// ---------- LAN UDP DISCOVERY ----------
+// ---------- LAN UDP DISCOVERY + TCP KEEPALIVE ----------
 function broadcastHello(targetIp) {
   if (!udpSocket) return;
   const pkt = Buffer.from(
@@ -478,11 +515,18 @@ function startUdpDiscovery() {
       broadcastHello();
     });
 
-    helloInterval = setInterval(() => broadcastHello(), 2500);
+    helloInterval = setInterval(() => broadcastHello(), 3000);
+
+    // TCP keepalive + cleanup so peers stay online even when UDP broadcast is filtered
     cleanupInterval = setInterval(() => {
       const now = Date.now();
       let changed = false;
       for (const [ip, peer] of peers.entries()) {
+        if (now - peer.lastSeen > 8000) {
+          pingPeer(ip, peer.port).then((res) => {
+            if (res.ok) upsertPeer(ip, res.reply, peer.manual, res.pingMs);
+          });
+        }
         if (now - peer.lastSeen > PEER_TIMEOUT_MS) {
           if (peer.manual) {
             if (peer.online) { peer.online = false; changed = true; }
@@ -492,7 +536,7 @@ function startUdpDiscovery() {
         }
       }
       if (changed) emitPeers();
-    }, 3000);
+    }, 6000);
   } catch {}
 }
 
@@ -601,13 +645,25 @@ function handleIncomingChat(msg, fromIp, socket) {
       outgoingFiles.delete(msg.transferId);
       sendToUI('file:status', { transferId: msg.transferId, status: 'rejected' });
     }
-  } else if (msg.type === 'rtc-signal') {
-    sendToUI('rtc:signal', {
+  } else if (msg.type === 'screen-invite') {
+    sendToUI('screen:invite', {
       fromIp,
       fromName: msg.fromName || fromIp,
-      kind: msg.kind,
-      data: msg.data
+      token: msg.token,
+      streamPort: msg.streamPort || SCREEN_PORT,
+      sourceName: msg.sourceName || 'Screen'
     });
+    notifyUser(`Screen Share from ${msg.fromName || fromIp}`, 'Click View in NexusLAN to watch');
+  } else if (msg.type === 'screen-decline') {
+    if (activeHostSession && activeHostSession.targetIp === fromIp) {
+      sendToUI('screen:event', { kind: 'invite-declined' });
+    }
+  } else if (msg.type === 'screen-stop') {
+    if (viewerScreenSocket) {
+      try { viewerScreenSocket.destroy(); } catch {}
+      viewerScreenSocket = null;
+    }
+    sendToUI('screen:event', { kind: 'host-stopped' });
   }
 }
 
@@ -633,6 +689,92 @@ function startChatServer() {
       sendToUI('app:notice', `Port ${CHAT_PORT} busy (${err.code}). Close any older NexusLAN window.`);
     });
     chatServer.listen(CHAT_PORT, '0.0.0.0');
+  } catch {}
+}
+
+// ---------- DIRECT TCP SCREEN SHARE SERVER (PORT 41237) ----------
+function broadcastHostControl(obj) {
+  if (!activeHostSession || !activeHostSession.sockets.size) return;
+  const pkt = packJsonFrame(obj);
+  for (const s of activeHostSession.sockets) {
+    if (!s.destroyed) {
+      try { s.write(pkt); } catch {}
+    }
+  }
+}
+
+function stopHostScreenSession(notifyPeer = true) {
+  stopInputHelper();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try { mainWindow.setContentProtection(false); } catch {}
+  }
+  const sess = activeHostSession;
+  activeHostSession = null;
+  if (sess) {
+    for (const s of sess.sockets) {
+      try { s.end(packJsonFrame({ type: 'host-stopped' })); } catch {}
+      try { s.destroy(); } catch {}
+    }
+    sess.sockets.clear();
+    if (notifyPeer && sess.targetIp) {
+      sendTcpJson(sess.targetIp, CHAT_PORT, { type: 'screen-stop', fromId: myId, fromName: myName }).catch(() => {});
+    }
+  }
+}
+
+function startScreenServer() {
+  try {
+    screenServer = net.createServer((socket) => {
+      socket.setNoDelay(true);
+      const viewerIp = normalizeIp(socket.remoteAddress);
+      let authed = false;
+
+      const parse = createFrameParser((type, payload) => {
+        if (type !== 2) return;
+        let msg;
+        try { msg = JSON.parse(payload.toString('utf8')); } catch { return; }
+
+        if (!authed) {
+          if (msg.type === 'auth' && activeHostSession && msg.token === activeHostSession.token) {
+            authed = true;
+            activeHostSession.sockets.add(socket);
+            try { socket.write(packJsonFrame({ type: 'ctrl-state', allowed: remoteControlEnabled })); } catch {}
+            sendToUI('screen:event', {
+              kind: 'viewer-connected',
+              viewerIp,
+              viewerName: msg.viewerName || viewerIp
+            });
+          } else {
+            socket.destroy();
+          }
+          return;
+        }
+
+        if (msg.type === 'input' && remoteControlEnabled) {
+          dispatchRemoteInput(msg.cmd);
+        } else if (msg.type === 'annot' || msg.type === 'annot-clear') {
+          sendToUI('screen:event', { kind: msg.type, data: msg });
+        }
+      });
+
+      socket.on('data', (chunk) => {
+        if (!parse(chunk)) socket.destroy();
+      });
+
+      const onEnd = () => {
+        if (authed && activeHostSession) {
+          activeHostSession.sockets.delete(socket);
+          sendToUI('screen:event', { kind: 'viewer-disconnected', count: activeHostSession.sockets.size });
+        }
+      };
+      socket.on('close', onEnd);
+      socket.on('error', () => {});
+    });
+
+    screenServer.on('error', (err) => {
+      sendToUI('app:notice', `Screen port ${SCREEN_PORT} busy (${err.code}).`);
+    });
+    screenServer.listen(SCREEN_PORT, '0.0.0.0');
   } catch {}
 }
 
@@ -794,16 +936,8 @@ function registerIpc() {
     emitWindowState();
     return isPinned;
   });
-  ipcMain.handle('win:close', () => {
-    isQuitting = true;
-    app.quit();
-    return true;
-  });
-  ipcMain.handle('win:quit', () => {
-    isQuitting = true;
-    app.quit();
-    return true;
-  });
+  ipcMain.handle('win:close', () => { isQuitting = true; app.quit(); return true; });
+  ipcMain.handle('win:quit', () => { isQuitting = true; app.quit(); return true; });
 
   ipcMain.handle('chat:send', async (_e, { toIp, text }) => {
     const msg = { id: crypto.randomUUID(), type: 'chat', fromId: myId, fromName: myName, text: String(text || ''), ts: Date.now() };
@@ -816,15 +950,6 @@ function registerIpc() {
     const msg = { id: crypto.randomUUID(), type: 'broadcast', fromId: myId, fromName: myName, text: String(text || ''), ts: Date.now() };
     const results = await Promise.allSettled(online.map((p) => sendTcpJson(p.ip, p.port, msg)));
     return { ok: true, delivered: results.filter((r) => r.status === 'fulfilled').length, total: online.length, message: { ...msg, direction: 'out' } };
-  });
-
-  ipcMain.handle('rtc:signal', async (_e, { toIp, kind, data }) => {
-    try {
-      await sendTcpJson(toIp, CHAT_PORT, { type: 'rtc-signal', fromId: myId, fromName: myName, kind, data });
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: err.message };
-    }
   });
 
   ipcMain.handle('file:pick-send', async (_e, peerIp) => {
@@ -885,6 +1010,7 @@ function registerIpc() {
     if (filePath && fs.existsSync(filePath)) shell.showItemInFolder(filePath);
   });
 
+  // ---------- SCREEN SHARE IPC (DIRECT TCP) ----------
   ipcMain.handle('screen:get-sources', async () => {
     try {
       const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
@@ -899,6 +1025,142 @@ function registerIpc() {
     return true;
   });
 
+  ipcMain.handle('screen:set-capture-hidden', (event, hidden) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    if (win && !win.isDestroyed()) {
+      try { win.setContentProtection(!!hidden); } catch {}
+      return !!hidden;
+    }
+    return false;
+  });
+
+  ipcMain.handle('screen:host-start', async (_e, { targetIp, sourceName }) => {
+    stopHostScreenSession(false);
+    const token = crypto.randomBytes(12).toString('hex');
+    activeHostSession = { token, targetIp, sockets: new Set() };
+    try {
+      await sendTcpJson(targetIp, CHAT_PORT, {
+        type: 'screen-invite',
+        fromId: myId,
+        fromName: myName,
+        token,
+        streamPort: SCREEN_PORT,
+        sourceName: sourceName || 'Screen'
+      });
+      return { ok: true };
+    } catch (err) {
+      stopHostScreenSession(false);
+      return { ok: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('screen:host-stop', () => {
+    stopHostScreenSession(true);
+    return true;
+  });
+
+  ipcMain.on('screen:frame', (_e, jpegBytes) => {
+    if (!activeHostSession || !activeHostSession.sockets.size || !jpegBytes) return;
+    const pkt = packFrame(1, jpegBytes);
+    for (const s of activeHostSession.sockets) {
+      if (!s.destroyed && s.writableLength < 600 * 1024) {
+        try { s.write(pkt); } catch {}
+      }
+    }
+  });
+
+  ipcMain.handle('screen:decline', async (_e, hostIp) => {
+    sendTcpJson(hostIp, CHAT_PORT, { type: 'screen-decline', fromId: myId, fromName: myName }).catch(() => {});
+    return true;
+  });
+
+  ipcMain.handle('screen:viewer-connect', (_e, { hostIp, port, token }) => {
+    if (viewerScreenSocket) {
+      try { viewerScreenSocket.destroy(); } catch {}
+      viewerScreenSocket = null;
+    }
+    return new Promise((resolve) => {
+      const sock = net.createConnection({ host: hostIp, port: port || SCREEN_PORT });
+      sock.setNoDelay(true);
+      sock.setTimeout(6000);
+      let resolved = false;
+
+      const finishConnect = (res) => {
+        if (resolved) return;
+        resolved = true;
+        resolve(res);
+      };
+
+      const parse = createFrameParser((type, payload) => {
+        if (type === 1) {
+          sendToUI('screen:frame', payload);
+        } else if (type === 2) {
+          try {
+            const msg = JSON.parse(payload.toString('utf8'));
+            if (msg.type === 'ctrl-state') {
+              sendToUI('screen:event', { kind: 'ctrl-state', allowed: !!msg.allowed });
+            } else if (msg.type === 'annot' || msg.type === 'annot-clear') {
+              sendToUI('screen:event', { kind: msg.type, data: msg });
+            } else if (msg.type === 'host-stopped') {
+              sendToUI('screen:event', { kind: 'host-stopped' });
+            }
+          } catch {}
+        }
+      });
+
+      sock.on('connect', () => {
+        sock.setTimeout(0);
+        viewerScreenSocket = sock;
+        sock.write(packJsonFrame({ type: 'auth', token, viewerName: myName }));
+        sendToUI('screen:event', { kind: 'connected' });
+        finishConnect({ ok: true });
+      });
+
+      sock.on('data', (chunk) => {
+        if (!parse(chunk)) sock.destroy();
+      });
+
+      sock.on('timeout', () => {
+        sock.destroy();
+        finishConnect({ ok: false, error: 'Timed out connecting to port 41237 (check Host Windows Firewall)' });
+      });
+
+      sock.on('error', (err) => {
+        if (viewerScreenSocket === sock) viewerScreenSocket = null;
+        if (!resolved) {
+          finishConnect({ ok: false, error: err.message });
+        } else {
+          sendToUI('screen:event', { kind: 'error', message: err.message });
+        }
+      });
+
+      sock.on('close', () => {
+        if (viewerScreenSocket === sock) {
+          viewerScreenSocket = null;
+          sendToUI('screen:event', { kind: 'disconnected' });
+        }
+      });
+    });
+  });
+
+  ipcMain.handle('screen:viewer-disconnect', () => {
+    if (viewerScreenSocket) {
+      const s = viewerScreenSocket;
+      viewerScreenSocket = null;
+      try { s.destroy(); } catch {}
+    }
+    return true;
+  });
+
+  ipcMain.on('screen:control', (_e, obj) => {
+    if (!obj || typeof obj !== 'object') return;
+    if (viewerScreenSocket && !viewerScreenSocket.destroyed) {
+      try { viewerScreenSocket.write(packJsonFrame(obj)); } catch {}
+    } else if (activeHostSession && activeHostSession.sockets.size) {
+      broadcastHostControl(obj);
+    }
+  });
+
   ipcMain.handle('remote:set-enabled', (_e, enabled) => {
     if (enabled) {
       remoteControlEnabled = true;
@@ -906,10 +1168,9 @@ function registerIpc() {
     } else {
       stopInputHelper();
     }
+    broadcastHostControl({ type: 'ctrl-state', allowed: remoteControlEnabled });
     return remoteControlEnabled;
   });
-
-  ipcMain.on('remote:input', (_e, cmd) => dispatchRemoteInput(cmd));
 }
 
 app.whenReady().then(() => {
@@ -918,16 +1179,19 @@ app.whenReady().then(() => {
   createWindow();
   startChatServer();
   startFileServer();
+  startScreenServer();
   startUdpDiscovery();
 });
 
 app.on('before-quit', () => {
   isQuitting = true;
-  stopInputHelper();
+  stopHostScreenSession(true);
+  if (viewerScreenSocket) { try { viewerScreenSocket.destroy(); } catch {} }
   broadcastBye();
   clearInterval(helloInterval);
   clearInterval(cleanupInterval);
   try { udpSocket && udpSocket.close(); } catch {}
   try { chatServer && chatServer.close(); } catch {}
   try { fileServer && fileServer.close(); } catch {}
+  try { screenServer && screenServer.close(); } catch {}
 });
