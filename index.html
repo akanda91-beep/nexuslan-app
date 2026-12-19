@@ -30,7 +30,17 @@
   button svg { pointer-events: none; }
   .app { display: flex; flex-direction: column; height: 100vh; border: 1px solid #1e293b; background: var(--bg); }
 
-  /* Titlebar: drag ONLY on .titlebar-drag, NEVER on .win-controls */
+  /* Offscreen capture video (kept decoded by Chromium, invisible to user) */
+  #captureVideo {
+    position: fixed;
+    top: -9999px;
+    left: -9999px;
+    width: 16px;
+    height: 16px;
+    opacity: 0.01;
+    pointer-events: none;
+  }
+
   .titlebar {
     height: 40px;
     background: #0d1322;
@@ -65,27 +75,13 @@
   }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
   .win-controls {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    padding-right: 6px;
-    height: 100%;
-    flex-shrink: 0;
-    -webkit-app-region: no-drag;
-    app-region: no-drag;
+    display: flex; align-items: center; gap: 2px; padding-right: 6px; height: 100%; flex-shrink: 0;
+    -webkit-app-region: no-drag; app-region: no-drag;
   }
   .win-btn {
-    width: 34px;
-    height: 28px;
-    border: none;
-    background: transparent;
-    color: #94a3b8;
-    border-radius: 6px;
-    cursor: pointer;
-    display: grid;
-    place-items: center;
-    -webkit-app-region: no-drag;
-    app-region: no-drag;
+    width: 34px; height: 28px; border: none; background: transparent; color: #94a3b8;
+    border-radius: 6px; cursor: pointer; display: grid; place-items: center;
+    -webkit-app-region: no-drag; app-region: no-drag;
   }
   .win-btn:hover { background: #1e293b; color: #f8fafc; }
   .win-btn.close:hover { background: #dc2626; color: #fff; }
@@ -229,7 +225,7 @@
   }
   .modal-bg.show { display: flex; }
   .modal {
-    width: 100%; max-width: 920px; max-height: 100%; background: #0f172a; border: 1px solid #2a3c5a;
+    width: 100%; max-width: 960px; max-height: 100%; background: #0f172a; border: 1px solid #2a3c5a;
     border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
   }
   .modal-head {
@@ -246,15 +242,31 @@
   .source-card:hover { border-color: var(--accent-2); }
   .source-card img { width: 100%; border-radius: 4px; margin-bottom: 5px; display: block; }
 
+  .host-panel {
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; gap: 14px; padding: 36px 20px; border-radius: 10px;
+    border: 1px solid #22324d; background: radial-gradient(circle at top, rgba(37, 99, 235, 0.16), rgba(11, 15, 25, 0.96));
+  }
+  .host-panel.show { display: flex; }
+  .host-pulse {
+    width: 56px; height: 56px; border-radius: 50%; background: rgba(6, 182, 212, 0.16);
+    border: 2px solid var(--accent-2); display: grid; place-items: center; color: #67e8f9;
+    box-shadow: 0 0 24px rgba(6, 182, 212, 0.25);
+  }
+  .host-title { font-size: 16px; font-weight: 600; color: #f8fafc; }
+  .host-sub { font-size: 12.5px; color: var(--muted); max-width: 440px; line-height: 1.5; }
+  .host-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+
   .stage {
     position: relative; background: #050810; border-radius: 8px; overflow: hidden;
     border: 1px solid #1e293b; display: none; aspect-ratio: 16 / 9; outline: none;
   }
   .stage.show { display: block; }
   .stage.controlling { border-color: #22c55e; box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.45); cursor: pointer; }
-  .stage video { width: 100%; height: 100%; object-fit: contain; display: block; }
-  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  .stage.annotating canvas { pointer-events: auto; cursor: crosshair; }
+  #screenCanvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #annotCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .stage.annotating #annotCanvas { pointer-events: auto; cursor: crosshair; }
+
   .status-pill {
     font-size: 11px; padding: 3px 8px; border-radius: 999px;
     background: #1e293b; color: #cbd5e1; border: 1px solid #334155;
@@ -298,6 +310,8 @@
 </style>
 </head>
 <body>
+<video id="captureVideo" autoplay playsinline muted></video>
+
 <div class="app">
   <div class="titlebar" id="titlebar">
     <div class="titlebar-drag" id="titlebarDrag">
@@ -349,7 +363,7 @@
       </div>
       <div class="peer-list" id="peerList"></div>
       <div class="side-foot">
-        <span>UDP 41234 • TCP 41235</span>
+        <span>TCP 41235–41237</span>
         <button type="button" class="btn btn-sm" id="btnQuit">Quit</button>
       </div>
     </aside>
@@ -423,7 +437,7 @@
     <div class="modal-head">
       <div style="display:flex;align-items:center;gap:8px;">
         <span id="screenModalTitle">LAN Screen Share</span>
-        <span class="status-pill" id="rtcStatus" style="display:none;">Idle</span>
+        <span class="status-pill" id="streamStatus" style="display:none;">Idle</span>
       </div>
       <div class="modal-tools">
         <button type="button" class="btn btn-sm" id="btnRemoteCtrl" style="display:none;">Remote Control: OFF</button>
@@ -436,15 +450,36 @@
     </div>
     <div class="modal-body">
       <div id="sourcePicker">
-        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Select a full screen (recommended for Remote Control) or window to share over LAN:</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Select a full screen (recommended for Remote Control) or window to share directly over LAN TCP:</div>
         <div class="source-grid" id="sourceGrid"></div>
       </div>
+
+      <!-- Clean Host Panel (no hall-of-mirrors loop) -->
+      <div class="host-panel" id="hostPanel">
+        <div class="host-pulse">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
+          </svg>
+        </div>
+        <div class="host-title" id="hostSourceLabel">Sharing Your Screen</div>
+        <div class="host-sub" id="hostStatusSub">
+          Streaming directly over LAN TCP (port 41237). Self-preview is hidden to prevent mirroring loops.
+        </div>
+        <div class="host-actions">
+          <button type="button" class="btn" id="btnHostRemoteCtrl">Remote Control: OFF</button>
+          <button type="button" class="btn" id="btnHostMin">Minimize to Taskbar</button>
+          <button type="button" class="btn btn-danger" id="btnHostStop">Stop Sharing</button>
+        </div>
+      </div>
+
+      <!-- Viewer Live Canvas -->
       <div class="stage" id="screenStage" tabindex="0">
-        <video id="screenVideo" autoplay playsinline muted></video>
+        <canvas id="screenCanvas"></canvas>
         <canvas id="annotCanvas"></canvas>
       </div>
+
       <div id="screenHint" style="font-size:11px;color:var(--muted);">
-        Direct LAN WebRTC (no internet). To allow remote mouse &amp; keyboard control, the sharer clicks <b>Remote Control: OFF &rarr; ON</b> in the toolbar above.
+        Direct LAN TCP stream (no internet or WebRTC UDP required). To enable remote mouse &amp; keyboard control, the sharer clicks <b>Remote Control: OFF &rarr; ON</b>.
       </div>
     </div>
   </div>
@@ -483,14 +518,16 @@ let fileCards = {};
 let promptCallback = null;
 let isCompactWin = false;
 
-// Screen Share & Remote Control State
-let rtcPc = null;
-let controlChannel = null;
+// Direct TCP Screen Share State
 let localStream = null;
-let screenPeerIp = null;
-let screenRole = null;
+let screenRole = null; // 'host' | 'viewer' | null
 let pendingInvite = null;
-let pendingRemoteIce = [];
+let captureTimer = null;
+let encodingFrame = false;
+let decodingFrame = false;
+let receivedFirstFrame = false;
+let remoteVideoW = 0;
+let remoteVideoH = 0;
 let hostControlAllowed = false;
 let viewerControlActive = true;
 let drawEnabled = false;
@@ -498,12 +535,19 @@ let drawing = false;
 let lastPt = null;
 let lastMoveSent = 0;
 
+const captureVideo = document.getElementById('captureVideo');
+const encodeCanvas = document.createElement('canvas');
+const encodeCtx = encodeCanvas.getContext('2d', { alpha: false });
+const screenCanvas = document.getElementById('screenCanvas');
+const screenCtx = screenCanvas.getContext('2d', { alpha: false });
+const annotCanvas = document.getElementById('annotCanvas');
+const annotCtx = annotCanvas.getContext('2d');
+
 function showFatalError(msg) {
   const b = document.getElementById('errBanner');
   b.textContent = msg;
   b.classList.add('show');
 }
-
 function loadMessages() {
   try { return JSON.parse(localStorage.getItem('nexuslan_history_v1') || '{}'); } catch { return {}; }
 }
@@ -637,676 +681,3 @@ function renderMessages() {
   }
   for (const m of arr) {
     const div = document.createElement('div');
-    div.className = `msg ${m.direction === 'out' ? 'out' : 'in'} ${m.type === 'broadcast' ? 'broadcast' : ''}`;
-    if (m.kind === 'file') {
-      const fc = fileCards[m.transferId] || m;
-      const card = document.createElement('div');
-      card.className = 'file-card';
-      const fn = document.createElement('div'); fn.className = 'file-name'; fn.textContent = fc.fileName;
-      const fs = document.createElement('div'); fs.className = 'file-size'; fs.textContent = `${fc.direction === 'out' ? 'Sending' : 'Incoming'} • ${formatSize(fc.size)}`;
-      card.appendChild(fn); card.appendChild(fs);
-      const pw = document.createElement('div'); pw.className = 'progress-wrap';
-      const pb = document.createElement('div'); pb.className = 'progress-bar'; pb.style.width = `${fc.progress || (fc.status === 'completed' ? 100 : 0)}%`;
-      pw.appendChild(pb); card.appendChild(pw);
-      const foot = document.createElement('div'); foot.className = 'file-foot';
-      const st = document.createElement('span');
-      st.textContent = `${(fc.status || 'waiting').toUpperCase()}${fc.speedBps && fc.status === 'transferring' ? ` (${formatSize(fc.speedBps)}/s)` : ''}`;
-      foot.appendChild(st);
-      const btns = document.createElement('div'); btns.style.display = 'flex'; btns.style.gap = '4px';
-      if (fc.status === 'offered' && fc.direction === 'in') {
-        const bA = document.createElement('button'); bA.type = 'button'; bA.className = 'btn btn-sm btn-primary'; bA.textContent = 'Accept';
-        bA.onclick = async () => {
-          const r = await api.acceptFile(m.transferId);
-          if (r.ok) { fc.savePath = r.savePath; fc.status = 'waiting'; renderMessages(); }
-          else if (r.error) toast(r.error);
-        };
-        const bR = document.createElement('button'); bR.type = 'button'; bR.className = 'btn btn-sm'; bR.textContent = 'Decline';
-        bR.onclick = async () => { await api.rejectFile(m.transferId); fc.status = 'rejected'; renderMessages(); };
-        btns.appendChild(bA); btns.appendChild(bR);
-      } else if (fc.status === 'transferring' || fc.status === 'waiting') {
-        const bC = document.createElement('button'); bC.type = 'button'; bC.className = 'btn btn-sm'; bC.textContent = 'Cancel';
-        bC.onclick = () => api.cancelFile(m.transferId);
-        btns.appendChild(bC);
-      } else if (fc.status === 'completed' && fc.savePath) {
-        const bS = document.createElement('button'); bS.type = 'button'; bS.className = 'btn btn-sm'; bS.textContent = 'Open Folder';
-        bS.onclick = () => api.showInFolder(fc.savePath);
-        btns.appendChild(bS);
-      }
-      foot.appendChild(btns); card.appendChild(foot); div.appendChild(card);
-    } else {
-      if (m.type === 'broadcast') {
-        const tag = document.createElement('div'); tag.className = 'msg-tag'; tag.textContent = 'LAN BROADCAST'; div.appendChild(tag);
-      }
-      const txt = document.createElement('div'); txt.textContent = m.text; div.appendChild(txt);
-    }
-    const meta = document.createElement('div'); meta.className = 'msg-meta'; meta.textContent = formatTime(m.ts);
-    div.appendChild(meta);
-    box.appendChild(div);
-  }
-  box.scrollTop = box.scrollHeight;
-}
-
-function renderRadar() {
-  const r = document.getElementById('radarCanvas');
-  r.innerHTML = '';
-  const online = peers.filter((p) => p.online);
-  document.getElementById('radarSummary').textContent = `${online.length} PC(s) online on your LAN subnet`;
-  online.forEach((p, i) => {
-    const angle = (i / Math.max(1, online.length)) * Math.PI * 2 + 0.5;
-    const dist = 30 + (i % 3) * 18;
-    const dot = document.createElement('div');
-    dot.className = 'radar-node'; dot.title = `${p.name} (${p.ip})`;
-    dot.style.left = `${50 + Math.cos(angle) * dist}%`;
-    dot.style.top = `${50 + Math.sin(angle) * dist}%`;
-    r.appendChild(dot);
-  });
-}
-
-function openPrompt(title, label, defaultVal, placeholder, cb) {
-  document.getElementById('promptTitle').textContent = title;
-  document.getElementById('promptLabel').textContent = label;
-  const inp = document.getElementById('promptInput');
-  inp.value = defaultVal || ''; inp.placeholder = placeholder || '';
-  promptCallback = cb;
-  document.getElementById('promptModal').classList.add('show');
-  setTimeout(() => inp.focus(), 50);
-}
-
-// ---------- SCREEN SHARE + REMOTE CONTROL ----------
-function setRtcStatus(text, kind = '') {
-  const el = document.getElementById('rtcStatus');
-  el.style.display = text ? 'inline-block' : 'none';
-  el.textContent = text;
-  el.className = `status-pill ${kind}`;
-}
-
-function updateControlUI() {
-  const btn = document.getElementById('btnRemoteCtrl');
-  const stage = document.getElementById('screenStage');
-  const hint = document.getElementById('screenHint');
-  const btnExp = document.getElementById('btnExpandWin');
-  btnExp.style.display = isCompactWin && stage.classList.contains('show') ? 'inline-flex' : 'none';
-
-  if (screenRole === 'host') {
-    btn.style.display = 'inline-flex';
-    btn.disabled = false;
-    btn.className = `btn btn-sm ${hostControlAllowed ? 'btn-ok' : ''}`;
-    btn.textContent = hostControlAllowed ? 'Remote Control: ON' : 'Remote Control: OFF';
-    hint.innerHTML = hostControlAllowed
-      ? '<b>Remote Control is ON:</b> the viewer can move your mouse and type on your PC. Click <b>Remote Control: ON</b> or <b>Stop</b> to revoke immediately.'
-      : '<b>Remote Control is OFF (View Only).</b> Click <b>Remote Control: OFF</b> above to allow the viewer to control your mouse &amp; keyboard.';
-    stage.classList.remove('controlling');
-  } else if (screenRole === 'viewer') {
-    btn.style.display = 'inline-flex';
-    if (!hostControlAllowed) {
-      btn.disabled = true;
-      btn.className = 'btn btn-sm';
-      btn.textContent = 'Control: Host OFF';
-      stage.classList.remove('controlling');
-      hint.innerHTML = 'View-only mode. Ask the sharer to click <b>Remote Control: OFF &rarr; ON</b> on their screen to enable mouse &amp; keyboard control.';
-    } else {
-      btn.disabled = false;
-      const active = viewerControlActive && !drawEnabled;
-      btn.className = `btn btn-sm ${active ? 'btn-ok' : ''}`;
-      btn.textContent = active ? 'Control: ON' : 'Control: Paused';
-      stage.classList.toggle('controlling', active);
-      hint.innerHTML = active
-        ? '<b>Remote Control ACTIVE:</b> click inside the video to control mouse &amp; keyboard (right-click &amp; scroll supported).'
-        : 'Control paused locally (or Annotate mode is active). Click <b>Control: Paused</b> to resume.';
-    }
-  } else {
-    btn.style.display = 'none';
-    stage.classList.remove('controlling');
-  }
-}
-
-function sendControlMsg(obj) {
-  if (controlChannel && controlChannel.readyState === 'open') {
-    controlChannel.send(JSON.stringify(obj));
-  }
-}
-
-function wireDataChannel(ch) {
-  controlChannel = ch;
-  ch.onopen = () => {
-    if (screenRole === 'host') sendControlMsg({ type: 'ctrl-state', allowed: hostControlAllowed });
-  };
-  ch.onmessage = (e) => {
-    let msg;
-    try { msg = JSON.parse(e.data); } catch { return; }
-    if (msg.type === 'ctrl-state' && screenRole === 'viewer') {
-      hostControlAllowed = !!msg.allowed;
-      updateControlUI();
-      toast(hostControlAllowed ? 'Host enabled Remote Mouse & Keyboard Control!' : 'Host disabled Remote Control.');
-    } else if (msg.type === 'input' && screenRole === 'host' && hostControlAllowed) {
-      api.injectRemoteInput(msg.cmd);
-    } else if (msg.type === 'annot') {
-      drawSegment(msg.x1, msg.y1, msg.x2, msg.y2, msg.color);
-    } else if (msg.type === 'annot-clear') {
-      clearCanvas();
-    }
-  };
-}
-
-function resetScreenModal() {
-  if (api) api.setRemoteControlEnabled(false);
-  hostControlAllowed = false;
-  viewerControlActive = true;
-  pendingRemoteIce = [];
-  if (controlChannel) { try { controlChannel.close(); } catch {} controlChannel = null; }
-  if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
-  if (rtcPc) { try { rtcPc.close(); } catch {} rtcPc = null; }
-  const v = document.getElementById('screenVideo');
-  v.srcObject = null;
-  document.getElementById('screenStage').classList.remove('show', 'controlling', 'annotating');
-  document.getElementById('sourcePicker').style.display = 'none';
-  document.getElementById('btnStopScreen').style.display = 'none';
-  document.getElementById('btnToggleDraw').style.display = 'none';
-  document.getElementById('btnClearDraw').style.display = 'none';
-  document.getElementById('btnRemoteCtrl').style.display = 'none';
-  document.getElementById('btnExpandWin').style.display = 'none';
-  setRtcStatus('');
-  drawEnabled = false;
-  document.getElementById('btnToggleDraw').textContent = 'Annotate: Off';
-  clearCanvas();
-  screenRole = null;
-}
-
-function stopScreenShare(notifyPeer = true) {
-  if (notifyPeer && screenPeerIp && api) {
-    api.sendSignal({ toIp: screenPeerIp, kind: 'rtc-stop', data: {} });
-  }
-  resetScreenModal();
-  screenPeerIp = null;
-  document.getElementById('screenModal').classList.remove('show');
-}
-
-function createPeerConnection(peerIp) {
-  const pc = new RTCPeerConnection({ iceServers: [] });
-  pc.onicecandidate = (e) => {
-    if (e.candidate) {
-      api.sendSignal({ toIp: peerIp, kind: 'rtc-ice', data: e.candidate.toJSON ? e.candidate.toJSON() : e.candidate });
-    }
-  };
-  pc.ontrack = (e) => {
-    const v = document.getElementById('screenVideo');
-    v.srcObject = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
-    v.onloadedmetadata = () => v.play().catch(() => {});
-    v.play().catch(() => {});
-    document.getElementById('sourcePicker').style.display = 'none';
-    document.getElementById('screenStage').classList.add('show');
-    document.getElementById('btnStopScreen').style.display = 'inline-flex';
-    document.getElementById('btnToggleDraw').style.display = 'inline-flex';
-    document.getElementById('btnClearDraw').style.display = 'inline-flex';
-    updateControlUI();
-    resizeCanvas();
-  };
-  pc.oniceconnectionstatechange = () => {
-    const st = pc.iceConnectionState;
-    if (st === 'connected' || st === 'completed') setRtcStatus('Live', 'live');
-    else if (st === 'checking') setRtcStatus('Connecting...');
-    else if (st === 'failed') {
-      setRtcStatus('Blocked — Check Windows Firewall', 'err');
-      toast('Video blocked by firewall. Allow NexusLAN on Private networks on both PCs.');
-    } else if (st === 'disconnected') setRtcStatus('Reconnecting...', 'err');
-  };
-  pc.ondatachannel = (e) => wireDataChannel(e.channel);
-  return pc;
-}
-
-async function flushPendingIce() {
-  if (!rtcPc || !rtcPc.remoteDescription) return;
-  while (pendingRemoteIce.length) {
-    const cand = pendingRemoteIce.shift();
-    try { await rtcPc.addIceCandidate(new RTCIceCandidate(cand)); } catch {}
-  }
-}
-
-async function openSharePicker() {
-  if (!selectedIp) return toast('Select an online PC from the left list first (or click + IP).');
-  resetScreenModal();
-  document.getElementById('screenModalTitle').textContent = 'Share Your Screen over LAN';
-  document.getElementById('sourcePicker').style.display = 'block';
-  const grid = document.getElementById('sourceGrid');
-  grid.innerHTML = 'Loading screens...';
-  document.getElementById('screenModal').classList.add('show');
-
-  const res = await api.getScreenSources();
-  grid.innerHTML = '';
-  if (!res || !res.ok || !res.sources.length) {
-    grid.textContent = `Could not capture screens: ${(res && res.error) || 'No screens found'}`;
-    return;
-  }
-  for (const s of res.sources) {
-    const card = document.createElement('div');
-    card.className = 'source-card';
-    const img = document.createElement('img'); img.src = s.thumbnail;
-    const nm = document.createElement('div'); nm.textContent = s.name;
-    card.appendChild(img); card.appendChild(nm);
-    card.onclick = () => startSharingSource(s.id, selectedIp);
-    grid.appendChild(card);
-  }
-}
-
-async function startSharingSource(sourceId, targetIp) {
-  try {
-    await api.setScreenSource(sourceId);
-    const stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: { ideal: 24, max: 30 } },
-      audio: false
-    });
-    screenRole = 'host';
-    screenPeerIp = targetIp;
-    localStream = stream;
-    hostControlAllowed = false;
-    await api.setRemoteControlEnabled(false);
-
-    stream.getTracks().forEach((t) => { t.onended = () => stopScreenShare(true); });
-
-    const v = document.getElementById('screenVideo');
-    v.srcObject = stream;
-    v.onloadedmetadata = () => v.play().catch(() => {});
-    v.play().catch(() => {});
-    document.getElementById('sourcePicker').style.display = 'none';
-    document.getElementById('screenStage').classList.add('show');
-    document.getElementById('btnStopScreen').style.display = 'inline-flex';
-    document.getElementById('btnToggleDraw').style.display = 'inline-flex';
-    document.getElementById('btnClearDraw').style.display = 'inline-flex';
-    document.getElementById('screenModalTitle').textContent = 'Sharing Your Screen';
-    setRtcStatus('Waiting for viewer to accept...');
-    updateControlUI();
-    resizeCanvas();
-
-    const r = await api.sendSignal({ toIp: targetIp, kind: 'screen-invite', data: {} });
-    if (!r.ok) {
-      toast(`Could not reach peer: ${r.error}`);
-      stopScreenShare(false);
-    }
-  } catch (err) {
-    toast(`Screen share error: ${err.message}`);
-    resetScreenModal();
-  }
-}
-
-async function beginWebRtcOfferToViewer(viewerIp) {
-  if (!localStream || screenRole !== 'host') return;
-  if (rtcPc) { try { rtcPc.close(); } catch {} }
-  pendingRemoteIce = [];
-  rtcPc = createPeerConnection(viewerIp);
-  wireDataChannel(rtcPc.createDataChannel('control'));
-  localStream.getTracks().forEach((t) => rtcPc.addTrack(t, localStream));
-  setRtcStatus('Connecting...');
-  const offer = await rtcPc.createOffer();
-  await rtcPc.setLocalDescription(offer);
-  await api.sendSignal({ toIp: viewerIp, kind: 'rtc-offer', data: { type: offer.type, sdp: offer.sdp } });
-}
-
-function getVideoCoords(clientX, clientY) {
-  const v = document.getElementById('screenVideo');
-  const rect = v.getBoundingClientRect();
-  if (!v.videoWidth || !v.videoHeight || !rect.width || !rect.height) return null;
-  const boxRatio = rect.width / rect.height;
-  const vidRatio = v.videoWidth / v.videoHeight;
-  let rw = rect.width, rh = rect.height, ox = 0, oy = 0;
-  if (vidRatio > boxRatio) { rh = rect.width / vidRatio; oy = (rect.height - rh) / 2; }
-  else { rw = rect.height * vidRatio; ox = (rect.width - rw) / 2; }
-  const x = (clientX - rect.left - ox) / rw;
-  const y = (clientY - rect.top - oy) / rh;
-  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
-  return { x, y };
-}
-
-function isControllingNow() {
-  return screenRole === 'viewer' && hostControlAllowed && viewerControlActive && !drawEnabled;
-}
-
-const stageEl = document.getElementById('screenStage');
-stageEl.addEventListener('pointermove', (e) => {
-  if (!isControllingNow()) return;
-  const now = performance.now();
-  if (now - lastMoveSent < 28) return;
-  lastMoveSent = now;
-  const pt = getVideoCoords(e.clientX, e.clientY);
-  if (pt) sendControlMsg({ type: 'input', cmd: { t: 'move', x: pt.x, y: pt.y } });
-});
-stageEl.addEventListener('pointerdown', (e) => {
-  if (!isControllingNow()) return;
-  stageEl.focus();
-  const pt = getVideoCoords(e.clientX, e.clientY);
-  if (pt) sendControlMsg({ type: 'input', cmd: { t: 'down', b: e.button, x: pt.x, y: pt.y } });
-});
-stageEl.addEventListener('pointerup', (e) => {
-  if (!isControllingNow()) return;
-  const pt = getVideoCoords(e.clientX, e.clientY);
-  if (pt) sendControlMsg({ type: 'input', cmd: { t: 'up', b: e.button, x: pt.x, y: pt.y } });
-});
-stageEl.addEventListener('contextmenu', (e) => { if (isControllingNow()) e.preventDefault(); });
-stageEl.addEventListener('wheel', (e) => {
-  if (!isControllingNow()) return;
-  e.preventDefault();
-  sendControlMsg({ type: 'input', cmd: { t: 'wheel', d: e.deltaY > 0 ? -120 : 120 } });
-}, { passive: false });
-stageEl.addEventListener('keydown', (e) => {
-  if (!isControllingNow()) return;
-  e.preventDefault();
-  if (e.keyCode) sendControlMsg({ type: 'input', cmd: { t: 'kd', vk: e.keyCode } });
-});
-stageEl.addEventListener('keyup', (e) => {
-  if (!isControllingNow()) return;
-  e.preventDefault();
-  if (e.keyCode) sendControlMsg({ type: 'input', cmd: { t: 'ku', vk: e.keyCode } });
-});
-
-// Annotation Canvas
-const canvas = document.getElementById('annotCanvas');
-const ctx = canvas.getContext('2d');
-function resizeCanvas() {
-  const rect = canvas.getBoundingClientRect();
-  canvas.width = Math.max(1, rect.width);
-  canvas.height = Math.max(1, rect.height);
-}
-function clearCanvas() { ctx.clearRect(0, 0, canvas.width, canvas.height); }
-function drawSegment(x1, y1, x2, y2, color) {
-  ctx.strokeStyle = color || '#ef4444'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x1 * canvas.width, y1 * canvas.height); ctx.lineTo(x2 * canvas.width, y2 * canvas.height); ctx.stroke();
-}
-canvas.addEventListener('pointerdown', (e) => {
-  if (!drawEnabled) return;
-  drawing = true;
-  const r = canvas.getBoundingClientRect();
-  lastPt = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
-});
-canvas.addEventListener('pointermove', (e) => {
-  if (!drawing || !lastPt) return;
-  const r = canvas.getBoundingClientRect();
-  const pt = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
-  drawSegment(lastPt.x, lastPt.y, pt.x, pt.y, '#ef4444');
-  if (controlChannel && controlChannel.readyState === 'open') {
-    sendControlMsg({ type: 'annot', x1: lastPt.x, y1: lastPt.y, x2: pt.x, y2: pt.y, color: '#ef4444' });
-  } else if (screenPeerIp) {
-    api.sendSignal({ toIp: screenPeerIp, kind: 'annot', data: { x1: lastPt.x, y1: lastPt.y, x2: pt.x, y2: pt.y, color: '#ef4444' } });
-  }
-  lastPt = pt;
-});
-window.addEventListener('pointerup', () => { drawing = false; lastPt = null; });
-window.addEventListener('resize', resizeCanvas);
-
-// ---------- EVENT WIRING ----------
-if (!api) {
-  showFatalError('Preload bridge failed to load (window.nexusAPI missing). Make sure main.js, preload.js, and index.html are all updated together.');
-} else {
-  document.getElementById('btnMin').addEventListener('click', () => api.winMinimize());
-  document.getElementById('btnCompact').addEventListener('click', () => api.winToggleCompact());
-  document.getElementById('btnPin').addEventListener('click', () => api.winTogglePin());
-  document.getElementById('btnClose').addEventListener('click', () => api.winClose());
-  document.getElementById('btnQuit').addEventListener('click', () => api.winQuit());
-  document.getElementById('titlebarDrag').addEventListener('dblclick', () => api.winToggleMaximize());
-
-  document.getElementById('compactSelect').addEventListener('change', (e) => { if (e.target.value) selectPeer(e.target.value); });
-  document.getElementById('searchInput').addEventListener('input', renderPeers);
-
-  document.getElementById('btnRename').addEventListener('click', () => {
-    openPrompt('Set Display Name', 'Name shown to other PCs on your LAN:', selfInfo.name, 'e.g. Office-PC', async (val) => {
-      if (!val.trim()) return;
-      selfInfo = await api.setDisplayName(val.trim());
-      renderSelf();
-      toast('Display name updated.');
-    });
-  });
-
-  document.getElementById('btnAddIp').addEventListener('click', () => {
-    openPrompt('Add Peer by IP', 'Connect directly if your router blocks discovery:', '', 'e.g. 192.168.1.25', async (val) => {
-      const r = await api.addPeerByIp(val.trim());
-      if (r.ok) { toast(`Connected to ${r.ip}`); selectPeer(r.ip); }
-      else toast(r.error || 'Could not reach peer');
-    });
-  });
-
-  document.getElementById('btnBroadcast').addEventListener('click', () => {
-    openPrompt('LAN-Wide Broadcast', 'Send an announcement to all online PCs:', '', 'Type broadcast message...', async (val) => {
-      if (!val.trim()) return;
-      const r = await api.sendBroadcast(val.trim());
-      toast(`Broadcast sent to ${r.delivered}/${r.total} online PC(s)`);
-      for (const p of peers.filter((x) => x.online)) addMessage(p.ip, { ...r.message, direction: 'out' });
-    });
-  });
-
-  document.getElementById('btnRadar').addEventListener('click', () => {
-    renderRadar();
-    document.getElementById('radarModal').classList.add('show');
-    api.refreshDiscovery();
-  });
-  document.getElementById('btnRescan').addEventListener('click', () => {
-    api.refreshDiscovery();
-    toast('Rescanning local subnet...');
-  });
-
-  document.getElementById('promptConfirm').addEventListener('click', () => {
-    const val = document.getElementById('promptInput').value;
-    document.getElementById('promptModal').classList.remove('show');
-    if (promptCallback) promptCallback(val);
-    promptCallback = null;
-  });
-  document.getElementById('promptInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') document.getElementById('promptConfirm').click();
-  });
-
-  document.querySelectorAll('[data-close]').forEach((b) => {
-    b.addEventListener('click', () => document.getElementById(b.dataset.close).classList.remove('show'));
-  });
-  document.querySelectorAll('.modal-bg').forEach((bg) => {
-    bg.addEventListener('click', (e) => {
-      if (e.target !== bg) return;
-      if (bg.id === 'screenModal') stopScreenShare(true);
-      else bg.classList.remove('show');
-    });
-  });
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      if (document.getElementById('promptModal').classList.contains('show')) document.getElementById('promptModal').classList.remove('show');
-      if (document.getElementById('radarModal').classList.contains('show')) document.getElementById('radarModal').classList.remove('show');
-    }
-  });
-
-  document.getElementById('btnScreen').addEventListener('click', openSharePicker);
-  document.getElementById('btnStopScreen').addEventListener('click', () => stopScreenShare(true));
-  document.getElementById('btnCloseScreen').addEventListener('click', () => stopScreenShare(true));
-  document.getElementById('btnExpandWin').addEventListener('click', () => api.winToggleCompact());
-
-  document.getElementById('btnRemoteCtrl').addEventListener('click', async () => {
-    if (screenRole === 'host') {
-      hostControlAllowed = await api.setRemoteControlEnabled(!hostControlAllowed);
-      sendControlMsg({ type: 'ctrl-state', allowed: hostControlAllowed });
-      if (screenPeerIp) api.sendSignal({ toIp: screenPeerIp, kind: 'ctrl-state', data: { allowed: hostControlAllowed } });
-      updateControlUI();
-    } else if (screenRole === 'viewer' && hostControlAllowed) {
-      viewerControlActive = !viewerControlActive;
-      if (viewerControlActive && drawEnabled) {
-        drawEnabled = false;
-        document.getElementById('btnToggleDraw').textContent = 'Annotate: Off';
-        stageEl.classList.remove('annotating');
-      }
-      updateControlUI();
-    }
-  });
-
-  document.getElementById('btnToggleDraw').addEventListener('click', () => {
-    drawEnabled = !drawEnabled;
-    document.getElementById('btnToggleDraw').textContent = `Annotate: ${drawEnabled ? 'On' : 'Off'}`;
-    stageEl.classList.toggle('annotating', drawEnabled);
-    updateControlUI();
-  });
-  document.getElementById('btnClearDraw').addEventListener('click', () => {
-    clearCanvas();
-    sendControlMsg({ type: 'annot-clear' });
-    if (screenPeerIp) api.sendSignal({ toIp: screenPeerIp, kind: 'annot-clear', data: {} });
-  });
-
-  document.getElementById('btnAcceptScreen').addEventListener('click', async () => {
-    if (!pendingInvite) return;
-    const { fromIp, fromName } = pendingInvite;
-    pendingInvite = null;
-    document.getElementById('screenBanner').classList.remove('show');
-    resetScreenModal();
-    screenRole = 'viewer';
-    screenPeerIp = fromIp;
-    hostControlAllowed = false;
-    viewerControlActive = true;
-    document.getElementById('screenModalTitle').textContent = `Viewing ${fromName}'s Screen`;
-    document.getElementById('screenStage').classList.add('show');
-    document.getElementById('btnStopScreen').style.display = 'inline-flex';
-    document.getElementById('btnToggleDraw').style.display = 'inline-flex';
-    document.getElementById('btnClearDraw').style.display = 'inline-flex';
-    document.getElementById('screenModal').classList.add('show');
-    setRtcStatus('Connecting...');
-    updateControlUI();
-    resizeCanvas();
-    await api.sendSignal({ toIp: fromIp, kind: 'screen-ready', data: {} });
-  });
-  document.getElementById('btnDeclineScreen').addEventListener('click', () => {
-    if (pendingInvite) api.sendSignal({ toIp: pendingInvite.fromIp, kind: 'rtc-stop', data: {} });
-    pendingInvite = null;
-    document.getElementById('screenBanner').classList.remove('show');
-  });
-
-  document.getElementById('btnFile').addEventListener('click', async () => {
-    if (!selectedIp) return toast('Select an online PC from the left list first (or click + IP).');
-    const r = await api.pickAndSendFile(selectedIp);
-    if (r.canceled) return;
-    if (!r.ok) return toast(r.error || 'Could not send file');
-    const card = { kind: 'file', transferId: r.transferId, fileName: r.fileName, size: r.size, direction: 'out', status: 'waiting', progress: 0, ts: Date.now() };
-    fileCards[r.transferId] = card;
-    addMessage(selectedIp, card);
-  });
-
-  async function sendCurrentMessage() {
-    if (!selectedIp) return toast('Select an online PC from the left list first (or click + IP).');
-    const inp = document.getElementById('msgInput');
-    const text = inp.value.trim();
-    if (!text) return;
-    inp.value = '';
-    const r = await api.sendMessage({ toIp: selectedIp, text });
-    if (r.ok) addMessage(selectedIp, r.message);
-    else { toast(`Send failed: ${r.error}`); inp.value = text; }
-  }
-  document.getElementById('btnSend').addEventListener('click', sendCurrentMessage);
-  document.getElementById('msgInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendCurrentMessage(); }
-  });
-
-  const emojiPop = document.getElementById('emojiPop');
-  EMOJIS.forEach((em) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'emoji-btn'; b.textContent = em;
-    b.addEventListener('click', () => {
-      const inp = document.getElementById('msgInput');
-      inp.value += em; inp.focus(); emojiPop.classList.remove('show');
-    });
-    emojiPop.appendChild(b);
-  });
-  document.getElementById('btnEmoji').addEventListener('click', (e) => {
-    e.stopPropagation();
-    emojiPop.classList.toggle('show');
-  });
-  document.addEventListener('click', () => emojiPop.classList.remove('show'));
-
-  // ---------- IPC SUBSCRIPTIONS ----------
-  api.on('app:notice', (msg) => showFatalError(msg));
-
-  api.on('win:state', (st) => {
-    isCompactWin = !!st.compact;
-    document.body.classList.toggle('compact', isCompactWin);
-    document.getElementById('btnPin').classList.toggle('active', !!st.pinned);
-    document.getElementById('btnCompact').classList.toggle('active', isCompactWin);
-    updateControlUI();
-    setTimeout(resizeCanvas, 60);
-  });
-
-  api.on('peers:update', (list) => {
-    peers = list;
-    if (!selectedIp && peers.length) selectPeer(peers[0].ip);
-    else if (selectedIp) {
-      const cur = peers.find((p) => p.ip === selectedIp);
-      if (cur) {
-        document.getElementById('chatName').textContent = cur.name;
-        document.getElementById('chatSub').textContent = `${cur.ip}${cur.pingMs ? ` • Ping ${cur.pingMs}ms` : ''}${cur.online ? ' • Local LAN' : ' • Offline'}`;
-      }
-    }
-    renderPeers();
-    if (document.getElementById('radarModal').classList.contains('show')) renderRadar();
-  });
-
-  api.on('chat:message', (msg) => addMessage(msg.fromIp, msg));
-
-  api.on('file:offer', (offer) => {
-    const card = { kind: 'file', transferId: offer.transferId, fileName: offer.fileName, size: offer.size, direction: 'in', status: 'offered', progress: 0, ts: offer.ts };
-    fileCards[offer.transferId] = card;
-    addMessage(offer.fromIp, card);
-  });
-  api.on('file:progress', ({ transferId, sent, total, speedBps }) => {
-    const fc = fileCards[transferId]; if (!fc) return;
-    fc.status = 'transferring'; fc.progress = total ? Math.min(100, Math.round((sent / total) * 100)) : 100; fc.speedBps = speedBps;
-    renderMessages();
-  });
-  api.on('file:status', ({ transferId, status, savePath, error }) => {
-    const fc = fileCards[transferId]; if (!fc) return;
-    fc.status = status; if (savePath) fc.savePath = savePath; if (status === 'completed') fc.progress = 100;
-    if (error) toast(`File transfer error: ${error}`);
-    renderMessages();
-  });
-
-  api.on('rtc:signal', async ({ fromIp, fromName, kind, data }) => {
-    if (kind === 'screen-invite') {
-      pendingInvite = { fromIp, fromName };
-      document.getElementById('screenBannerText').textContent = `${fromName} (${fromIp}) wants to share their screen`;
-      document.getElementById('screenBanner').classList.add('show');
-    } else if (kind === 'screen-ready' && screenRole === 'host' && screenPeerIp === fromIp) {
-      await beginWebRtcOfferToViewer(fromIp);
-    } else if (kind === 'rtc-offer' && screenRole === 'viewer') {
-      if (rtcPc) { try { rtcPc.close(); } catch {} }
-      rtcPc = createPeerConnection(fromIp);
-      await rtcPc.setRemoteDescription(new RTCSessionDescription(data));
-      await flushPendingIce();
-      const answer = await rtcPc.createAnswer();
-      await rtcPc.setLocalDescription(answer);
-      await api.sendSignal({ toIp: fromIp, kind: 'rtc-answer', data: { type: answer.type, sdp: answer.sdp } });
-    } else if (kind === 'rtc-answer' && rtcPc) {
-      await rtcPc.setRemoteDescription(new RTCSessionDescription(data));
-      await flushPendingIce();
-    } else if (kind === 'rtc-ice') {
-      if (rtcPc && rtcPc.remoteDescription) {
-        try { await rtcPc.addIceCandidate(new RTCIceCandidate(data)); } catch {}
-      } else {
-        pendingRemoteIce.push(data);
-      }
-    } else if (kind === 'ctrl-state' && screenRole === 'viewer') {
-      hostControlAllowed = !!(data && data.allowed);
-      updateControlUI();
-    } else if (kind === 'rtc-stop') {
-      pendingInvite = null;
-      document.getElementById('screenBanner').classList.remove('show');
-      stopScreenShare(false);
-      toast('Screen share ended.');
-    } else if (kind === 'annot') {
-      drawSegment(data.x1, data.y1, data.x2, data.y2, data.color);
-    } else if (kind === 'annot-clear') {
-      clearCanvas();
-    }
-  });
-
-  // Boot
-  (async () => {
-    try {
-      selfInfo = await api.getSelfInfo();
-      renderSelf();
-      peers = await api.getPeers();
-      renderPeers();
-      renderMessages();
-    } catch (err) {
-      showFatalError(`Startup error: ${err.message}`);
-    }
-  })();
-}
-</script>
-</body>
-</html>
