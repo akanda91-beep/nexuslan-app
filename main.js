@@ -21,7 +21,7 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const { spawn } = require('child_process');
 
-// Required for LAN WebRTC so real local IPv4 addresses are exchanged instead of .local mDNS aliases
+// Required for LAN WebRTC so real local IPv4 addresses are exchanged
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 
 const UDP_PORT = 41234;
@@ -59,10 +59,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
+    showMainWindow();
   });
 }
 
@@ -240,7 +237,7 @@ function emitWindowState() {
   sendToUI('win:state', {
     compact: isCompact,
     pinned: isPinned,
-    maximized: mainWindow ? mainWindow.isMaximized() : false
+    maximized: mainWindow && !mainWindow.isDestroyed() ? mainWindow.isMaximized() : false
   });
 }
 
@@ -302,39 +299,40 @@ function createTrayIcon() {
 
 // ---------- WINDOW & TRAY ----------
 function showMainWindow() {
-  if (!mainWindow) return;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
 }
 
-function toggleCompactMode() {
-  if (!mainWindow) return;
-  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+function toggleCompactMode(targetWin) {
+  const win = targetWin || mainWindow;
+  if (!win || win.isDestroyed()) return { compact: isCompact, pinned: isPinned };
+  if (win.isMaximized()) win.unmaximize();
 
   if (!isCompact) {
-    prevBounds = mainWindow.getBounds();
+    prevBounds = win.getBounds();
     const wa = screen.getPrimaryDisplay().workArea;
     const width = 360;
     const height = Math.min(540, wa.height - 24);
     isCompact = true;
     isPinned = true;
-    mainWindow.setAlwaysOnTop(true);
-    mainWindow.setBounds({
-      x: wa.x + wa.width - width - 16,
-      y: wa.y + wa.height - height - 16,
+    win.setAlwaysOnTop(true, 'floating');
+    win.setBounds({
+      x: Math.round(wa.x + wa.width - width - 16),
+      y: Math.round(wa.y + wa.height - height - 16),
       width,
       height
     });
   } else {
     isCompact = false;
     isPinned = false;
-    mainWindow.setAlwaysOnTop(false);
-    if (prevBounds) {
-      mainWindow.setBounds(prevBounds);
+    win.setAlwaysOnTop(false);
+    if (prevBounds && prevBounds.width >= 400 && prevBounds.height >= 400) {
+      win.setBounds(prevBounds);
     } else {
-      mainWindow.setSize(1120, 720);
-      mainWindow.center();
+      win.setSize(1120, 720);
+      win.center();
     }
   }
   emitWindowState();
@@ -349,6 +347,10 @@ function createWindow() {
     minWidth: 340,
     minHeight: 460,
     frame: false,
+    resizable: true,
+    minimizable: true,
+    maximizable: true,
+    closable: true,
     show: false,
     backgroundColor: '#0b0f19',
     title: 'NexusLAN',
@@ -357,7 +359,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: false
     }
   });
 
@@ -371,10 +373,11 @@ function createWindow() {
 
   mainWindow.on('maximize', emitWindowState);
   mainWindow.on('unmaximize', emitWindowState);
-  mainWindow.on('close', (e) => {
+  mainWindow.on('closed', () => {
+    mainWindow = null;
     if (!isQuitting) {
-      e.preventDefault();
-      mainWindow.hide();
+      isQuitting = true;
+      app.quit();
     }
   });
 
@@ -456,39 +459,41 @@ function upsertPeer(ip, data, manual = false, pingMs = null) {
 }
 
 function startUdpDiscovery() {
-  udpSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
-  udpSocket.on('error', () => {});
-  udpSocket.on('message', (msg, rinfo) => {
-    let data;
-    try { data = JSON.parse(msg.toString('utf8')); } catch { return; }
-    if (!data || !data.type || data.id === myId) return;
-    const ip = normalizeIp(rinfo.address);
-    if (data.type === 'nexuslan-hello') {
-      upsertPeer(ip, data);
-    } else if (data.type === 'nexuslan-bye') {
-      if (peers.has(ip)) { peers.delete(ip); emitPeers(); }
-    }
-  });
-  udpSocket.bind(UDP_PORT, () => {
-    try { udpSocket.setBroadcast(true); } catch {}
-    broadcastHello();
-  });
+  try {
+    udpSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    udpSocket.on('error', () => {});
+    udpSocket.on('message', (msg, rinfo) => {
+      let data;
+      try { data = JSON.parse(msg.toString('utf8')); } catch { return; }
+      if (!data || !data.type || data.id === myId) return;
+      const ip = normalizeIp(rinfo.address);
+      if (data.type === 'nexuslan-hello') {
+        upsertPeer(ip, data);
+      } else if (data.type === 'nexuslan-bye') {
+        if (peers.has(ip)) { peers.delete(ip); emitPeers(); }
+      }
+    });
+    udpSocket.bind(UDP_PORT, () => {
+      try { udpSocket.setBroadcast(true); } catch {}
+      broadcastHello();
+    });
 
-  helloInterval = setInterval(() => broadcastHello(), 2500);
-  cleanupInterval = setInterval(() => {
-    const now = Date.now();
-    let changed = false;
-    for (const [ip, peer] of peers.entries()) {
-      if (now - peer.lastSeen > PEER_TIMEOUT_MS) {
-        if (peer.manual) {
-          if (peer.online) { peer.online = false; changed = true; }
-        } else {
-          peers.delete(ip); changed = true;
+    helloInterval = setInterval(() => broadcastHello(), 2500);
+    cleanupInterval = setInterval(() => {
+      const now = Date.now();
+      let changed = false;
+      for (const [ip, peer] of peers.entries()) {
+        if (now - peer.lastSeen > PEER_TIMEOUT_MS) {
+          if (peer.manual) {
+            if (peer.online) { peer.online = false; changed = true; }
+          } else {
+            peers.delete(ip); changed = true;
+          }
         }
       }
-    }
-    if (changed) emitPeers();
-  }, 3000);
+      if (changed) emitPeers();
+    }, 3000);
+  } catch {}
 }
 
 // ---------- TCP MESSAGING & SIGNALING ----------
@@ -541,7 +546,7 @@ function pingPeer(ip, port = CHAT_PORT) {
 }
 
 function notifyUser(title, body) {
-  if (!mainWindow || mainWindow.isFocused()) return;
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isFocused()) return;
   if (Notification.isSupported()) {
     const n = new Notification({ title, body });
     n.on('click', showMainWindow);
@@ -607,26 +612,28 @@ function handleIncomingChat(msg, fromIp, socket) {
 }
 
 function startChatServer() {
-  chatServer = net.createServer((socket) => {
-    const fromIp = normalizeIp(socket.remoteAddress);
-    let buf = '';
-    socket.on('data', (chunk) => {
-      buf += chunk.toString('utf8');
-      if (buf.length > 2 * 1024 * 1024) { socket.destroy(); return; }
-      let nl;
-      while ((nl = buf.indexOf('\n')) !== -1) {
-        const line = buf.slice(0, nl).trim();
-        buf = buf.slice(nl + 1);
-        if (!line) continue;
-        try { handleIncomingChat(JSON.parse(line), fromIp, socket); } catch {}
-      }
+  try {
+    chatServer = net.createServer((socket) => {
+      const fromIp = normalizeIp(socket.remoteAddress);
+      let buf = '';
+      socket.on('data', (chunk) => {
+        buf += chunk.toString('utf8');
+        if (buf.length > 2 * 1024 * 1024) { socket.destroy(); return; }
+        let nl;
+        while ((nl = buf.indexOf('\n')) !== -1) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line) continue;
+          try { handleIncomingChat(JSON.parse(line), fromIp, socket); } catch {}
+        }
+      });
+      socket.on('error', () => {});
     });
-    socket.on('error', () => {});
-  });
-  chatServer.on('error', (err) => {
-    dialog.showErrorBox('NexusLAN Port Error', `Could not listen on port ${CHAT_PORT}: ${err.message}`);
-  });
-  chatServer.listen(CHAT_PORT, '0.0.0.0');
+    chatServer.on('error', (err) => {
+      sendToUI('app:notice', `Port ${CHAT_PORT} busy (${err.code}). Close any older NexusLAN window.`);
+    });
+    chatServer.listen(CHAT_PORT, '0.0.0.0');
+  } catch {}
 }
 
 // ---------- TCP FILE TRANSFER ----------
@@ -668,62 +675,62 @@ function streamFileToPeer(transferId, info, targetIp, targetPort) {
 }
 
 function startFileServer() {
-  fileServer = net.createServer((socket) => {
-    let headerBuf = Buffer.alloc(0), headerParsed = false, info = null, writeStream = null;
-    let received = 0, started = Date.now(), lastEmit = 0;
+  try {
+    fileServer = net.createServer((socket) => {
+      let headerBuf = Buffer.alloc(0), headerParsed = false, info = null, writeStream = null;
+      let received = 0, started = Date.now(), lastEmit = 0;
 
-    const cleanup = (status, error) => {
-      if (writeStream) { writeStream.end(); writeStream = null; }
-      if (info) {
-        acceptedIncoming.delete(info.transferId);
-        activeSockets.delete(info.transferId);
-        sendToUI('file:status', { transferId: info.transferId, status, savePath: status === 'completed' ? info.savePath : undefined, error });
-      }
-    };
-    const handleBytes = (chunk) => {
-      if (!writeStream) return;
-      received += chunk.length;
-      if (!writeStream.write(chunk)) {
-        socket.pause();
-        writeStream.once('drain', () => socket.resume());
-      }
-      const now = Date.now();
-      if (now - lastEmit > 120 || received >= info.size) {
-        lastEmit = now;
-        sendToUI('file:progress', { transferId: info.transferId, sent: received, total: info.size, speedBps: received / Math.max(0.1, (now - started) / 1000) });
-      }
-    };
-    socket.on('data', (chunk) => {
-      if (headerParsed) return handleBytes(chunk);
-      headerBuf = Buffer.concat([headerBuf, chunk]);
-      const nl = headerBuf.indexOf(0x0a);
-      if (nl === -1) { if (headerBuf.length > 8192) socket.destroy(); return; }
-      let header;
-      try { header = JSON.parse(headerBuf.subarray(0, nl).toString('utf8')); } catch { socket.destroy(); return; }
-      const match = acceptedIncoming.get(header.transferId);
-      if (!match || match.token !== header.token) { socket.destroy(); return; }
-      headerParsed = true;
-      info = { ...match, transferId: header.transferId };
-      writeStream = fs.createWriteStream(info.savePath);
-      activeSockets.set(info.transferId, { socket, stream: writeStream });
-      sendToUI('file:status', { transferId: info.transferId, status: 'transferring' });
-      writeStream.on('error', (err) => { socket.destroy(); cleanup('error', err.message); });
-      const rest = headerBuf.subarray(nl + 1);
-      headerBuf = Buffer.alloc(0);
-      if (rest.length > 0) handleBytes(rest);
+      const cleanup = (status, error) => {
+        if (writeStream) { writeStream.end(); writeStream = null; }
+        if (info) {
+          acceptedIncoming.delete(info.transferId);
+          activeSockets.delete(info.transferId);
+          sendToUI('file:status', { transferId: info.transferId, status, savePath: status === 'completed' ? info.savePath : undefined, error });
+        }
+      };
+      const handleBytes = (chunk) => {
+        if (!writeStream) return;
+        received += chunk.length;
+        if (!writeStream.write(chunk)) {
+          socket.pause();
+          writeStream.once('drain', () => socket.resume());
+        }
+        const now = Date.now();
+        if (now - lastEmit > 120 || received >= info.size) {
+          lastEmit = now;
+          sendToUI('file:progress', { transferId: info.transferId, sent: received, total: info.size, speedBps: received / Math.max(0.1, (now - started) / 1000) });
+        }
+      };
+      socket.on('data', (chunk) => {
+        if (headerParsed) return handleBytes(chunk);
+        headerBuf = Buffer.concat([headerBuf, chunk]);
+        const nl = headerBuf.indexOf(0x0a);
+        if (nl === -1) { if (headerBuf.length > 8192) socket.destroy(); return; }
+        let header;
+        try { header = JSON.parse(headerBuf.subarray(0, nl).toString('utf8')); } catch { socket.destroy(); return; }
+        const match = acceptedIncoming.get(header.transferId);
+        if (!match || match.token !== header.token) { socket.destroy(); return; }
+        headerParsed = true;
+        info = { ...match, transferId: header.transferId };
+        writeStream = fs.createWriteStream(info.savePath);
+        activeSockets.set(info.transferId, { socket, stream: writeStream });
+        sendToUI('file:status', { transferId: info.transferId, status: 'transferring' });
+        writeStream.on('error', (err) => { socket.destroy(); cleanup('error', err.message); });
+        const rest = headerBuf.subarray(nl + 1);
+        headerBuf = Buffer.alloc(0);
+        if (rest.length > 0) handleBytes(rest);
+      });
+      socket.on('close', () => {
+        if (!info) return;
+        if (info.canceled) cleanup('canceled');
+        else if (received >= info.size) cleanup('completed');
+        else cleanup('error', 'Incomplete transfer');
+      });
+      socket.on('error', (err) => { if (info) cleanup('error', err.message); });
     });
-    socket.on('close', () => {
-      if (!info) return;
-      if (info.canceled) cleanup('canceled');
-      else if (received >= info.size) cleanup('completed');
-      else cleanup('error', 'Incomplete transfer');
-    });
-    socket.on('error', (err) => { if (info) cleanup('error', err.message); });
-  });
-  fileServer.on('error', (err) => {
-    dialog.showErrorBox('NexusLAN File Port Error', `Could not listen on port ${FILE_PORT}: ${err.message}`);
-  });
-  fileServer.listen(FILE_PORT, '0.0.0.0');
+    fileServer.on('error', () => {});
+    fileServer.listen(FILE_PORT, '0.0.0.0');
+  } catch {}
 }
 
 // ---------- IPC HANDLERS ----------
@@ -757,24 +764,46 @@ function registerIpc() {
     return { ok: false, error: res.error || 'No response from NexusLAN on that IP' };
   });
 
-  ipcMain.on('win:minimize', () => mainWindow && mainWindow.minimize());
-  ipcMain.handle('win:toggle-compact', () => toggleCompactMode());
-  ipcMain.handle('win:toggle-maximize', () => {
-    if (!mainWindow) return;
-    if (isCompact) toggleCompactMode();
-    if (mainWindow.isMaximized()) mainWindow.unmaximize();
-    else mainWindow.maximize();
-    emitWindowState();
+  ipcMain.handle('win:minimize', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    if (win && !win.isDestroyed()) {
+      win.blur();
+      win.minimize();
+      return true;
+    }
+    return false;
   });
-  ipcMain.handle('win:toggle-pin', () => {
-    if (!mainWindow) return false;
+  ipcMain.handle('win:toggle-compact', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    return toggleCompactMode(win);
+  });
+  ipcMain.handle('win:toggle-maximize', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    if (!win || win.isDestroyed()) return false;
+    if (isCompact) toggleCompactMode(win);
+    if (win.isMaximized()) win.unmaximize();
+    else win.maximize();
+    emitWindowState();
+    return win.isMaximized();
+  });
+  ipcMain.handle('win:toggle-pin', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    if (!win || win.isDestroyed()) return false;
     isPinned = !isPinned;
-    mainWindow.setAlwaysOnTop(isPinned);
+    win.setAlwaysOnTop(isPinned, isPinned ? 'floating' : 'normal');
     emitWindowState();
     return isPinned;
   });
-  ipcMain.on('win:close', () => mainWindow && mainWindow.hide());
-  ipcMain.on('win:quit', () => { isQuitting = true; app.quit(); });
+  ipcMain.handle('win:close', () => {
+    isQuitting = true;
+    app.quit();
+    return true;
+  });
+  ipcMain.handle('win:quit', () => {
+    isQuitting = true;
+    app.quit();
+    return true;
+  });
 
   ipcMain.handle('chat:send', async (_e, { toIp, text }) => {
     const msg = { id: crypto.randomUUID(), type: 'chat', fromId: myId, fromName: myName, text: String(text || ''), ts: Date.now() };
@@ -857,8 +886,12 @@ function registerIpc() {
   });
 
   ipcMain.handle('screen:get-sources', async () => {
-    const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
-    return sources.map((s) => ({ id: s.id, name: s.name, thumbnail: s.thumbnail.toDataURL() }));
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
+      return { ok: true, sources: sources.map((s) => ({ id: s.id, name: s.name, thumbnail: s.thumbnail.toDataURL() })) };
+    } catch (err) {
+      return { ok: false, error: err.message, sources: [] };
+    }
   });
 
   ipcMain.handle('screen:set-source', (_e, sourceId) => {
@@ -882,10 +915,10 @@ function registerIpc() {
 app.whenReady().then(() => {
   loadConfig();
   registerIpc();
+  createWindow();
   startChatServer();
   startFileServer();
   startUdpDiscovery();
-  createWindow();
 });
 
 app.on('before-quit', () => {
